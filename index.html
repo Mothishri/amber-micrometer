@@ -66,6 +66,7 @@
         attempts: 0,
         lives: 3,
         timeLeft: 90,
+        levelTimes: [],
         captureAnim: 0,
         showHints: true,
         dripTimer: 0,
@@ -783,6 +784,11 @@
           marble.x += (g.x - marble.x) * Math.min(1, dt * 10);
           marble.y += (g.y - marble.y) * Math.min(1, dt * 10);
           if (gameState.captureAnim >= 1) {
+            const lvl = levels[gameState.currentLevelIdx];
+            const limit = lvl.timeLimit || 90;
+            const timeUsed = Math.max(0, limit - Math.ceil(gameState.timeLeft));
+            gameState.levelTimes[gameState.currentLevelIdx] = timeUsed;
+
             if (gameState.currentLevelIdx === levels.length - 1) {
               gameState.status = 'game_won';
               gameState.message = 'ALL LEVELS CALIBRATED! YOU WIN!';
@@ -1601,23 +1607,27 @@
 
         ctx.fillStyle = '#d9be93';
         ctx.font = '14px sans-serif';
-        const timeUsed = Math.max(0, 90 - Math.ceil(gameState.timeLeft));
-        const sub =
-          gameState.status === 'game_won'
-            ? `Time: ${timeUsed}s  |  Lives Left: ${gameState.lives}/3`
-            : gameState.status === 'won'
-            ? `Time: ${timeUsed}s  |  Lives Left: ${gameState.lives}/3`
-            : 'Adjust the thimbles and try again.';
-        ctx.fillText(sub, W / 2, 290);
+        const score = Math.ceil(gameState.timeLeft) * 10 + gameState.lives * 500;
+        const timesStr = gameState.levelTimes
+          .map((t, idx) => `L${idx + 1}: ${t}s`)
+          .join('  |  ');
+
+        if (gameState.status === 'won' || gameState.status === 'game_won') {
+          ctx.fillText(`Score: ${score}   (Time Left: ${Math.ceil(gameState.timeLeft)}s × 10 + Lives: ${gameState.lives} × 500)`, W / 2, 282);
+          ctx.fillText(timesStr ? `Level Times: ${timesStr}` : '', W / 2, 308);
+        } else {
+          ctx.fillText(`Reason: ${gameState.message || 'Out of lives'}`, W / 2, 290);
+        }
 
         const primaryLabel =
           gameState.status === 'game_won'
             ? 'PLAY AGAIN'
             : gameState.status === 'won'
             ? 'CONTINUE'
-            : 'RETRY';
+            : 'RESTART';
+        const secondaryLabel = gameState.status === 'lost' ? 'MENU' : 'BACK TO TITLE';
         drawButton(overlayButtons[0], primaryLabel);
-        drawButton(overlayButtons[1]);
+        drawButton(overlayButtons[1], secondaryLabel);
         ctx.restore();
       }
 
