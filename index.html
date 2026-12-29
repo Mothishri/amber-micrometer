@@ -65,6 +65,7 @@
         status: 'aiming', // 'aiming' | 'rolling' | 'won' | 'game_won' | 'lost'
         attempts: 0,
         lives: 3,
+        timeLeft: 90,
         message: '',
         messageTimer: 0,
         lastTime: 0,
@@ -116,8 +117,8 @@
               h: 16,
               minLen: 0,
               maxLen: 1500,
-              val: 600,
-              target: 1200,
+              val: 500,
+              target: 850,
               pxPerUnit: 10,
               dir: 1,
               thimble: { x: 245, y: 460, r: 32 }
@@ -129,8 +130,8 @@
               h: 16,
               minLen: 0,
               maxLen: 1500,
-              val: 600,
-              target: 1200,
+              val: 500,
+              target: 150,
               pxPerUnit: 10,
               dir: 1,
               thimble: { x: 395, y: 460, r: 32 }
@@ -340,6 +341,7 @@
         gameState.currentLevelIdx = (idx + levels.length) % levels.length;
         resetMarble();
         gameState.status = 'aiming';
+        gameState.timeLeft = 90;
         gameState.message = '';
         gameState.messageTimer = 0;
       }
@@ -616,6 +618,16 @@
       function update(dt) {
         if (gameState.messageTimer > 0) {
           gameState.messageTimer = Math.max(0, gameState.messageTimer - dt);
+        }
+
+        if (gameState.screen === 'playing' && (gameState.status === 'aiming' || gameState.status === 'rolling')) {
+          gameState.timeLeft = Math.max(0, gameState.timeLeft - dt);
+          if (gameState.timeLeft <= 0) {
+            gameState.status = 'lost';
+            gameState.message = "TIME'S UP!";
+            gameState.messageTimer = 0;
+            return;
+          }
         }
 
         if (gameState.status !== 'rolling') return;
@@ -1126,9 +1138,9 @@
         ctx.fillText(lvl.subtitle, 20, 47);
 
         ctx.textAlign = 'right';
-        ctx.fillStyle = '#e0c292';
+        ctx.fillStyle = gameState.timeLeft <= 15 ? '#f26d6d' : '#e0c292';
         ctx.font = 'bold 13px monospace';
-        ctx.fillText(`LIVES: ${gameState.lives}/3   LEVEL ${gameState.currentLevelIdx + 1}/${levels.length}   ATTEMPTS: ${gameState.attempts}`, W - 20, 36);
+        ctx.fillText(`TIME: ${Math.ceil(gameState.timeLeft)}s   LIVES: ${gameState.lives}/3   LEVEL ${gameState.currentLevelIdx + 1}/${levels.length}`, W - 20, 36);
 
         // Bottom control bar
         ctx.fillStyle = 'rgba(20, 15, 10, 0.85)';
