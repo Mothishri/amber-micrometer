@@ -64,6 +64,7 @@
         currentLevelIdx: 0,
         status: 'aiming', // 'aiming' | 'rolling' | 'won' | 'game_won' | 'lost'
         attempts: 0,
+        lives: 3,
         message: '',
         messageTimer: 0,
         lastTime: 0,
@@ -354,13 +355,23 @@
         gameState.status = 'aiming';
       }
 
+      function areAllBridgesCorrect(lvl) {
+        return lvl.bridges.every((b) => {
+          if (b.target === undefined) return true;
+          const diff = Math.abs(b.val - b.target);
+          const tol = b.pxPerUnit ? 10 : 6;
+          return diff <= tol;
+        });
+      }
+
       function releaseMarble() {
         if (gameState.status === 'won') {
           loadLevel(gameState.currentLevelIdx + 1);
           return;
         }
-        if (gameState.status === 'game_won') {
+        if (gameState.status === 'game_won' || gameState.status === 'lost') {
           gameState.attempts = 0;
+          gameState.lives = 3;
           loadLevel(0);
           return;
         }
@@ -416,6 +427,7 @@
           if (pos.x >= btn.x && pos.x <= btn.x + btn.w && pos.y >= btn.y && pos.y <= btn.y + btn.h) {
             if (btn.id === 'start') {
               gameState.attempts = 0;
+              gameState.lives = 3;
               loadLevel(0);
               gameState.screen = 'playing';
             } else if (btn.id === 'howto') {
@@ -427,8 +439,10 @@
               if (gameState.status === 'won') loadLevel(gameState.currentLevelIdx + 1);
               else if (gameState.status === 'game_won') {
                 gameState.attempts = 0;
+                gameState.lives = 3;
                 loadLevel(0);
               } else if (gameState.status === 'lost') {
+                gameState.lives = 3;
                 resetMarble();
               }
             } else if (btn.id === 'release') releaseMarble();
@@ -626,16 +640,18 @@
             collideCircleSegment(marble.x, marble.y, marble.r, p.x + p.w, p.y + slope, p.x + p.w, p.y + slope + p.h, 0.3);
           }
 
-          // Collide with bridges
-          let chainX = lvl.bridges.length ? lvl.bridges[0].x : 0;
-          for (const b of lvl.bridges) {
-            const lenPx = getBridgeLengthPx(b);
-            const x1 = lvl.sequentialBridges ? chainX : b.x;
-            const x2 = x1 + lenPx * b.dir;
-            const minX = Math.min(x1, x2);
-            const maxX = Math.max(x1, x2);
-            collideCircleRect(minX, b.y, maxX - minX, b.h);
-            chainX = x2;
+          // Collide with bridges only if every section is within tolerance
+          if (areAllBridgesCorrect(lvl)) {
+            let chainX = lvl.bridges.length ? lvl.bridges[0].x : 0;
+            for (const b of lvl.bridges) {
+              const lenPx = getBridgeLengthPx(b);
+              const x1 = lvl.sequentialBridges ? chainX : b.x;
+              const x2 = x1 + lenPx * b.dir;
+              const minX = Math.min(x1, x2);
+              const maxX = Math.max(x1, x2);
+              collideCircleRect(minX, b.y, maxX - minX, b.h);
+              chainX = x2;
+            }
           }
 
           // Collide with stoppers
@@ -663,9 +679,16 @@
 
         // Check out of bounds
         if (marble.y > H + 40 || marble.x < -40 || marble.x > W + 40) {
-          gameState.status = 'lost';
-          gameState.message = 'MARBLE LOST';
-          gameState.messageTimer = 0;
+          gameState.lives = Math.max(0, gameState.lives - 1);
+          if (gameState.lives > 0) {
+            resetMarble();
+            gameState.message = `BRIDGE MISCALIBRATED — ${gameState.lives} LIVES LEFT`;
+            gameState.messageTimer = 2.0;
+          } else {
+            gameState.status = 'lost';
+            gameState.message = 'OUT OF LIVES';
+            gameState.messageTimer = 0;
+          }
         }
       }
 
@@ -1105,7 +1128,7 @@
         ctx.textAlign = 'right';
         ctx.fillStyle = '#e0c292';
         ctx.font = 'bold 13px monospace';
-        ctx.fillText(`LEVEL ${gameState.currentLevelIdx + 1}/${levels.length}   ATTEMPTS: ${gameState.attempts}`, W - 20, 36);
+        ctx.fillText(`LIVES: ${gameState.lives}/3   LEVEL ${gameState.currentLevelIdx + 1}/${levels.length}   ATTEMPTS: ${gameState.attempts}`, W - 20, 36);
 
         // Bottom control bar
         ctx.fillStyle = 'rgba(20, 15, 10, 0.85)';
