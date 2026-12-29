@@ -69,6 +69,7 @@
         lastTime: 0,
 
         // Interaction state
+        selectedThimble: 0,
         draggingThimble: null,
         dragStartY: 0,
         dragStartVal: 0,
@@ -370,7 +371,11 @@
       function setBridgeVal(bridgeIdx, newVal) {
         const lvl = levels[gameState.currentLevelIdx];
         const b = lvl.bridges[bridgeIdx];
-        const clamped = Math.max(b.minLen, Math.min(b.maxLen, newVal));
+        if (!b) return;
+        let clamped = Math.max(b.pxPerUnit ? 0 : b.minLen, Math.min(b.pxPerUnit ? 15 : b.maxLen, newVal));
+        if (b.pxPerUnit) {
+          clamped = Math.round(clamped / 0.05) * 0.05;
+        }
         const delta = clamped - b.val;
         b.val = clamped;
 
@@ -432,6 +437,7 @@
           const t = lvl.bridges[i].thimble;
           const dist = Math.hypot(pos.x - t.x, pos.y - t.y);
           if (dist <= t.r + 8) {
+            gameState.selectedThimble = i;
             gameState.draggingThimble = i;
             gameState.dragStartY = pos.y;
             gameState.dragStartVal = lvl.bridges[i].val;
@@ -484,7 +490,7 @@
           e.preventDefault();
           const lvl = levels[gameState.currentLevelIdx];
           const b = lvl.bridges[gameState.hoveredThimble];
-          const stepSize = b.pxPerUnit ? 0.5 : 4;
+          const stepSize = b.pxPerUnit ? 0.05 : 4;
           const step = e.deltaY < 0 ? stepSize : -stepSize;
           setBridgeVal(gameState.hoveredThimble, b.val + step);
         }
@@ -492,15 +498,37 @@
 
       window.addEventListener('keydown', (e) => {
         if (gameState.screen !== 'playing') return;
+        const lvl = levels[gameState.currentLevelIdx];
+
+        if (e.key === '1' || e.key === '2' || e.key === '3') {
+          const idx = parseInt(e.key, 10) - 1;
+          if (idx < lvl.bridges.length) {
+            gameState.selectedThimble = idx;
+          }
+          return;
+        }
+
+        if (e.code === 'ArrowUp' || e.code === 'ArrowRight') {
+          e.preventDefault();
+          const idx = Math.min(gameState.selectedThimble, lvl.bridges.length - 1);
+          const b = lvl.bridges[idx];
+          if (b) setBridgeVal(idx, b.val + (b.pxPerUnit ? 0.05 : 2));
+          return;
+        }
+
+        if (e.code === 'ArrowDown' || e.code === 'ArrowLeft') {
+          e.preventDefault();
+          const idx = Math.min(gameState.selectedThimble, lvl.bridges.length - 1);
+          const b = lvl.bridges[idx];
+          if (b) setBridgeVal(idx, b.val - (b.pxPerUnit ? 0.05 : 2));
+          return;
+        }
+
         if (e.code === 'Space') {
           e.preventDefault();
           releaseMarble();
         } else if (e.code === 'KeyR') {
           resetMarble();
-        } else if (e.code === 'ArrowRight') {
-          loadLevel(gameState.currentLevelIdx + 1);
-        } else if (e.code === 'ArrowLeft') {
-          loadLevel(gameState.currentLevelIdx - 1);
         }
       });
 
@@ -839,16 +867,22 @@
           }
 
           // Thimble dial
+          const isSelected = gameState.selectedThimble === i;
           const isHover = gameState.hoveredThimble === i || gameState.draggingThimble === i;
           ctx.save();
           ctx.translate(t.x, t.y);
 
-          // Outer glow when hovered
-          if (isHover) {
+          // Glowing outline when selected or hovered
+          if (isSelected || isHover) {
             ctx.beginPath();
             ctx.arc(0, 0, t.r + 6, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(255, 196, 87, 0.16)';
+            ctx.fillStyle = isSelected ? 'rgba(255, 205, 90, 0.25)' : 'rgba(255, 196, 87, 0.14)';
             ctx.fill();
+            if (isSelected) {
+              ctx.strokeStyle = '#ffd57e';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
           }
 
           // Knurled brass ring
@@ -894,7 +928,7 @@
           ctx.font = 'bold 11px monospace';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          const readout = b.pxPerUnit ? b.val.toFixed(1) : `${Math.round(b.val)}`;
+          const readout = b.pxPerUnit ? b.val.toFixed(2) : `${Math.round(b.val)}`;
           ctx.fillText(readout, 0, 0);
 
           // Label below thimble
