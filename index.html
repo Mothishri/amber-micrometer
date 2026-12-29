@@ -141,38 +141,57 @@
           ]
         },
         {
-          name: 'II. Double Span',
-          subtitle: 'Size both bridges to guide the marble down the stepped workshop.',
-          spawn: { x: 95, y: 130 },
-          goal: { x: 700, y: 420, r: 22 },
+          name: 'II. Triple Span',
+          subtitle: 'Calibrate all three chained bridge sections (7.25, 12.50, 10.25) to reach the cup.',
+          timeLimit: 150,
+          spawn: { x: 75, y: 338 },
+          goal: { x: 740, y: 480, r: 22 },
           platforms: [
-            { x: 50, y: 185, w: 140, h: 20, slope: 15 },
-            { x: 320, y: 260, w: 150, h: 20, slope: 12 },
-            { x: 610, y: 420, w: 140, h: 22, slope: 0 }
+            { x: 40, y: 350, w: 110, h: 22, slope: 0 },
+            { x: 450, y: 350, w: 150, h: 22, slope: 0 },
+            { x: 600, y: 480, w: 170, h: 22, slope: 0 }
           ],
           stoppers: [],
+          sequentialBridges: true,
           bridges: [
             {
               label: 'SPAN A',
-              x: 190,
-              y: 200,
-              h: 15,
-              minLen: 20,
-              maxLen: 180,
-              val: 40,
+              x: 150,
+              y: 350,
+              h: 16,
+              minLen: 0,
+              maxLen: 1500,
+              val: 500,
+              target: 725,
+              pxPerUnit: 10,
               dir: 1,
-              thimble: { x: 190, y: 340, r: 32 }
+              thimble: { x: 185, y: 460, r: 30 }
             },
             {
               label: 'SPAN B',
-              x: 470,
-              y: 272,
-              h: 15,
-              minLen: 20,
-              maxLen: 190,
-              val: 50,
+              x: 150,
+              y: 350,
+              h: 16,
+              minLen: 0,
+              maxLen: 1500,
+              val: 500,
+              target: 1250,
+              pxPerUnit: 10,
               dir: 1,
-              thimble: { x: 470, y: 410, r: 32 }
+              thimble: { x: 325, y: 460, r: 30 }
+            },
+            {
+              label: 'SPAN C',
+              x: 150,
+              y: 350,
+              h: 16,
+              minLen: 0,
+              maxLen: 1500,
+              val: 500,
+              target: 1025,
+              pxPerUnit: 10,
+              dir: 1,
+              thimble: { x: 465, y: 460, r: 30 }
             }
           ]
         },
@@ -343,7 +362,8 @@
         gameState.currentLevelIdx = (idx + levels.length) % levels.length;
         resetMarble();
         gameState.status = 'aiming';
-        gameState.timeLeft = 90;
+        gameState.lives = 3;
+        gameState.timeLeft = levels[gameState.currentLevelIdx].timeLimit || 90;
         gameState.message = '';
         gameState.messageTimer = 0;
       }
