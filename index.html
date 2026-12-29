@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Amber Micrometer</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+    body {
+      background: radial-gradient(circle at center, #241d17 0%, #100d0a 100%);
+      color: #f3dfb8;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .frame {
+      padding: 12px;
+      border-radius: 14px;
+      background: linear-gradient(145deg, #3a2c1e, #1d1610);
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.75),
+        inset 0 1px 1px rgba(255, 214, 140, 0.25);
+      border: 1px solid #5c4429;
+    }
+    canvas {
+      display: block;
+      width: 800px;
+      height: 600px;
+      border-radius: 8px;
+      background: #17130f;
+      cursor: default;
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <canvas id="game" width="800" height="600"></canvas>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('game');
+      const ctx = canvas.getContext('2d');
+      const W = 800;
+      const H = 600;
+
+      // --- Game State ---
+      let currentLevelIdx = 0;
+      let state = 'aiming'; // 'aiming' | 'rolling' | 'won' | 'lost'
+      let attempts = 0;
+      let message = '';
+      let messageTimer = 0;
+
+      // Interaction state
+      let draggingThimble = null;
+      let dragStartY = 0;
+      let dragStartVal = 0;
+      let hoveredThimble = null;
+      let hoveredBtn = null;
+
+      // Marble state
+      const marble = {
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        r: 12,
+        angle: 0,
+        trail: []
+      };
+
+      // --- Level Definitions ---
+      // Coordinates in 800x600 space.
+      // Platforms: { x, y, w, h, slope?: dy_right }
+      // Bridges: { id, x, y, h, minLen, maxLen, val, targetHint?, dir: 1 | -1, thimble: { x, y, r }, coupled?: { index, ratio } }
+      // Stoppers: { x, y, w, h } (hazards/walls that block if bridge is too long or marble hits)
+      const levels = [
+        {
+          name: 'I. First Calibration',
+          subtitle: 'Turn the brass thimble to extend the amber bridge across the gap.',
+          spawn: { x: 110, y: 180 },
+          goal: { x: 670, y: 310, r: 22 },
+          platforms: [
+            { x: 60, y: 240, w: 190, h: 22, slope: 18 },
+            { x: 430, y: 310, w: 280, h: 24, slope: 0 }
+          ],
+          stoppers: [],
+          bridges: [
+            {
+              label: 'SPAN A',
+              x: 250,
+              y: 258,
+              h: 16,
+              minLen: 20,
+              maxLen: 230,
+              val: 65,
+              dir: 1,
+              thimble: { x: 250, y: 390, r: 34 }
+            }
+          ]
+        },
+        {
+          name: 'II. Double Span',
+          subtitle: 'Size both bridges to guide the marble down the stepped workshop.',
+          spawn: { x: 95, y: 130 },
+          goal: { x: 700, y: 420, r: 22 },
+          platforms: [
+            { x: 50, y: 185, w: 140, h: 20, slope: 15 },
+            { x: 320, y: 260, w: 150, h: 20, slope: 12 },
+            { x: 610, y: 420, w: 140, h: 22, slope: 0 }
+          ],
+          stoppers: [],
+          bridges: [
+            {
+              label: 'SPAN A',
+              x: 190,
+              y: 200,
+              h: 15,
+              minLen: 20,
+              maxLen: 180,
+              val: 40,
+              dir: 1,
+              thimble: { x: 190, y: 340, r: 32 }
+            },
+            {
+              label: 'SPAN B',
+              x: 470,
+              y: 272,
+              h: 15,
+              minLen: 20,
+              maxLen: 190,
+              val: 50,
+              dir: 1,
+              thimble: { x: 470, y: 410, r: 32 }
+            }
+          ]
+        },
+        {
+          name: 'III. The Brass Stopper',
+          subtitle: 'Precision matters: if Span B is too long, it hits the vertical stopper.',
+          spawn: { x: 95, y: 150 },
+          goal: { x: 690, y: 350, r: 22 },
+          platforms: [
+            { x: 50, y: 205, w: 150, h: 20, slope: 16 },
+            { x: 330, y: 270, w: 140, h: 20, slope: 10 },
+            { x: 600, y: 350, w: 150, h: 22, slope: 0 }
+          ],
+          stoppers: [
+            { x: 595, y: 245, w: 14, h: 65 } // hangs above goal platform; marble must drop under it!
+          ],
+          bridges: [
+            {
+              label: 'SPAN A',
+              x: 200,
+              y: 221,
+              h: 15,
+              minLen: 20,
+              maxLen: 170,
+              val: 55,
+              dir: 1,
+              thimble: { x: 200, y: 365, r: 32 }
+            },
+            {
+              label: 'SPAN B',
+              x: 470,
+              y: 280,
+              h: 15,
+              minLen: 20,
+              maxLen: 165,
+              val: 150,
+              dir: 1,
+              thimble: { x: 470, y: 425, r: 32 }
+            }
+          ]
+        },
+        {
+          name: 'IV. Coupled Differential',
+          subtitle: 'Thimbles A and B are geared together: extending A retracts B!',
+          spawn: { x: 90, y: 140 },
+          goal: { x: 700, y: 390, r: 22 },
+          platforms: [
+            { x: 45, y: 195, w: 135, h: 20, slope: 14 },
+            { x: 310, y: 255, w: 150, h: 20, slope: 14 },
+            { x: 590, y: 390, w: 160, h: 22, slope: 0 }
+          ],
+          stoppers: [
+            { x: 585, y: 235, w: 14, h: 80 }
+          ],
+          bridges: [
+            {
+              label: 'GEAR A',
+              x: 180,
+              y: 209,
+              h: 15,
+              minLen: 30,
+              maxLen: 160,
+              val: 50,
+              dir: 1,
+              coupled: { index: 1, ratio: -0.9 },
+              thimble: { x: 210, y: 390, r: 34 }
+            },
+            {
+              label: 'GEAR B',
+              x: 460,
+              y: 269,
+              h: 15,
+              minLen: 30,
+              maxLen: 170,
+              val: 155,
+              dir: 1,
+              coupled: { index: 0, ratio: -1 / 0.9 },
+              thimble: { x: 460, y: 420, r: 34 }
+            }
+          ]
+        },
+        {
+          name: 'V. Master Micrometer',
+          subtitle: 'Three spans and tight tolerances. Calibrate the full assembly.',
+          spawn: { x: 85, y: 110 },
+          goal: { x: 715, y: 450, r: 22 },
+          platforms: [
+            { x: 40, y: 165, w: 120, h: 18, slope: 14 },
+            { x: 260, y: 225, w: 110, h: 18, slope: 12 },
+            { x: 470, y: 305, w: 100, h: 18, slope: 12 },
+            { x: 645, y: 450, w: 115, h: 22, slope: 0 }
+          ],
+          stoppers: [
+            { x: 465, y: 190, w: 12, h: 65 },
+            { x: 640, y: 300, w: 12, h: 80 }
+          ],
+          bridges: [
+            {
+              label: 'SPAN A',
+              x: 160,
+              y: 179,
+              h: 14,
+              minLen: 20,
+              maxLen: 140,
+              val: 40,
+              dir: 1,
+              thimble: { x: 160, y: 315, r: 30 }
+            },
+            {
+              label: 'SPAN B',
+              x: 370,
+              y: 237,
+              h: 14,
+              minLen: 20,
+              maxLen: 140,
+              val: 125,
+              dir: 1,
+              thimble: { x: 370, y: 375, r: 30 }
+            },
+            {
+              label: 'SPAN C',
+              x: 570,
+              y: 317,
+              h: 14,
+              minLen: 20,
+              maxLen: 130,
+              val: 35,
+              dir: 1,
+              thimble: { x: 545, y: 445, r: 30 }
+            }
+          ]
+        }
+      ];
+
+      // --- UI Buttons (drawn on canvas) ---
+      const buttons = [
+        { id: 'release', label: 'RELEASE (SPACE)', x: 20, y: 545, w: 155, h: 38 },
+        { id: 'reset', label: 'RESET (R)', x: 185, y: 545, w: 110, h: 38 },
+        { id: 'prev', label: '◀', x: 640, y: 545, w: 38, h: 38 },
+        { id: 'next', label: '▶', x: 742, y: 545, w: 38, h: 38 }
+      ];
+
+      function loadLevel(idx) {
+        currentLevelIdx = (idx + levels.length) % levels.length;
+        resetMarble();
+        state = 'aiming';
+        message = '';
+      }
+
+      function resetMarble() {
+        const lvl = levels[currentLevelIdx];
+        marble.x = lvl.spawn.x;
+        marble.y = lvl.spawn.y;
+        marble.vx = 0;
+        marble.vy = 0;
+        marble.angle = 0;
+        marble.trail = [];
+        state = 'aiming';
+      }
+
+      function releaseMarble() {
+        if (state === 'won') {
+          loadLevel(currentLevelIdx + 1);
+          return;
+        }
+        resetMarble();
+        state = 'rolling';
+        attempts++;
+      }
+
+      function setBridgeVal(bridgeIdx, newVal) {
+        const lvl = levels[currentLevelIdx];
+        const b = lvl.bridges[bridgeIdx];
+        const clamped = Math.max(b.minLen, Math.min(b.maxLen, newVal));
+        const delta = clamped - b.val;
+        b.val = clamped;
+
+        if (b.coupled && Math.abs(delta) > 0.001) {
+          const other = lvl.bridges[b.coupled.index];
+          other.val = Math.max(
+            other.minLen,
+            Math.min(other.maxLen, other.val + delta * b.coupled.ratio)
+          );
+        }
+      }
+
+      // --- Input Handling ---
+      function getMousePos(e) {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          x: ((e.clientX - rect.left) / rect.width) * W,
+          y: ((e.clientY - rect.top) / rect.height) * H
+        };
+      }
+
+      canvas.addEventListener('mousedown', (e) => {
+        const pos = getMousePos(e);
+
+        // Check buttons
+        for (const btn of buttons) {
+          if (pos.x >= btn.x && pos.x <= btn.x + btn.w && pos.y >= btn.y && pos.y <= btn.y + btn.h) {
+            if (btn.id === 'release') releaseMarble();
+            else if (btn.id === 'reset') resetMarble();
+            else if (btn.id === 'prev') loadLevel(currentLevelIdx - 1);
+            else if (btn.id === 'next') loadLevel(currentLevelIdx + 1);
+            return;
+          }
+        }
+
+        // Check thimbles
+        const lvl = levels[currentLevelIdx];
+        for (let i = 0; i < lvl.bridges.length; i++) {
+          const t = lvl.bridges[i].thimble;
+          const dist = Math.hypot(pos.x - t.x, pos.y - t.y);
+          if (dist <= t.r + 8) {
+            draggingThimble = i;
+            dragStartY = pos.y;
+            dragStartVal = lvl.bridges[i].val;
+            return;
+          }
+        }
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        const pos = getMousePos(e);
+
+        if (draggingThimble !== null) {
+          const dy = dragStartY - pos.y;
+          setBridgeVal(draggingThimble, dragStartVal + dy * 0.9);
+          return;
+        }
+
+        // Hover detection
+        hoveredBtn = null;
+        for (const btn of buttons) {
+          if (pos.x >= btn.x && pos.x <= btn.x + btn.w && pos.y >= btn.y && pos.y <= btn.y + btn.h) {
+            hoveredBtn = btn.id;
+            break;
+          }
+        }
+
+        hoveredThimble = null;
+        const lvl = levels[currentLevelIdx];
+        for (let i = 0; i < lvl.bridges.length; i++) {
+          const t = lvl.bridges[i].thimble;
+          if (Math.hypot(pos.x - t.x, pos.y - t.y) <= t.r + 8) {
+            hoveredThimble = i;
+            break;
+          }
+        }
+
+        canvas.style.cursor = hoveredThimble !== null ? 'ns-resize' : hoveredBtn ? 'pointer' : 'default';
+      });
+
+      window.addEventListener('mouseup', () => {
+        draggingThimble = null;
+      });
+
+      canvas.addEventListener('wheel', (e) => {
+        if (hoveredThimble !== null) {
+          e.preventDefault();
+          const lvl = levels[currentLevelIdx];
+          const step = e.deltaY < 0 ? 4 : -4;
+          setBridgeVal(hoveredThimble, lvl.bridges[hoveredThimble].val + step);
+        }
+      }, { passive: false });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          releaseMarble();
+        } else if (e.code === 'KeyR') {
+          resetMarble();
+        } else if (e.code === 'ArrowRight') {
+          loadLevel(currentLevelIdx + 1);
+        } else if (e.code === 'ArrowLeft') {
+          loadLevel(currentLevelIdx - 1);
+        }
+      });
+
+      // --- Physics ---
+      function collideCircleSegment(cx, cy, r, x1, y1, x2, y2, restitution = 0.25) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq === 0) return null;
+        let t = ((cx - x1) * dx + (cy - y1) * dy) / lenSq;
+        t = Math.max(0, Math.min(1, t));
+        const px = x1 + t * dx;
+        const py = y1 + t * dy;
+        const distX = cx - px;
+        const distY = cy - py;
+        const dist = Math.hypot(distX, distY);
+
+        if (dist < r && dist > 0.0001) {
+          const nx = distX / dist;
+          const ny = distY / dist;
+          const overlap = r - dist;
+          marble.x += nx * overlap;
+          marble.y += ny * overlap;
+
+          const vn = marble.vx * nx + marble.vy * ny;
+          if (vn < 0) {
+            marble.vx -= (1 + restitution) * vn * nx;
+            marble.vy -= (1 + restitution) * vn * ny;
+            // Rolling friction along tangent
+            const tx = -ny;
+            const ty = nx;
+            const vt = marble.vx * tx + marble.vy * ty;
+            marble.vx -= vt * 0.012 * tx;
+            marble.vy -= vt * 0.012 * ty;
+          }
+          return true;
+        }
+        return false;
+      }
+
+      function collideCircleRect(rx, ry, rw, rh) {
+        const closestX = Math.max(rx, Math.min(marble.x, rx + rw));
+        const closestY = Math.max(ry, Math.min(marble.y, ry + rh));
+        const dx = marble.x - closestX;
+        const dy = marble.y - closestY;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist < marble.r && dist > 0.0001) {
+          const nx = dx / dist;
+          const ny = dy / dist;
+          marble.x += nx * (marble.r - dist);
+          marble.y += ny * (marble.r - dist);
+          const vn = marble.vx * nx + marble.vy * ny;
+          if (vn < 0) {
+            marble.vx -= 1.35 * vn * nx;
+            marble.vy -= 1.35 * vn * ny;
+          }
+        }
+      }
+
+      function updatePhysics() {
+        if (state !== 'rolling') return;
+
+        const lvl = levels[currentLevelIdx];
+        const subSteps = 4;
+        const dt = 1 / subSteps;
+        const gravity = 0.34;
+
+        for (let s = 0; s < subSteps; s++) {
+          marble.vy += gravity * dt;
+          marble.x += marble.vx * dt;
+          marble.y += marble.vy * dt;
+
+          // Collide with platforms (top sloped surface + sides)
+          for (const p of lvl.platforms) {
+            const slope = p.slope || 0;
+            // Top surface
+            collideCircleSegment(marble.x, marble.y, marble.r, p.x, p.y, p.x + p.w, p.y + slope, 0.2);
+            // Left & right edges
+            collideCircleSegment(marble.x, marble.y, marble.r, p.x, p.y, p.x, p.y + p.h, 0.3);
+            collideCircleSegment(marble.x, marble.y, marble.r, p.x + p.w, p.y + slope, p.x + p.w, p.y + slope + p.h, 0.3);
+          }
+
+          // Collide with bridges
+          for (const b of lvl.bridges) {
+            const x1 = b.x;
+            const x2 = b.x + b.val * b.dir;
+            const minX = Math.min(x1, x2);
+            const maxX = Math.max(x1, x2);
+            collideCircleRect(minX, b.y, maxX - minX, b.h);
+          }
+
+          // Collide with stoppers
+          for (const st of lvl.stoppers) {
+            collideCircleRect(st.x, st.y, st.w, st.h);
+          }
+        }
+
+        marble.angle += marble.vx * 0.08;
+        marble.trail.push({ x: marble.x, y: marble.y });
+        if (marble.trail.length > 18) marble.trail.shift();
+
+        // Check goal
+        const g = lvl.goal;
+        if (Math.hypot(marble.x - g.x, marble.y - g.y) < g.r + marble.r * 0.4) {
+          state = 'won';
+          message = 'CALIBRATION COMPLETE!';
+          messageTimer = 180;
+        }
+
+        // Check out of bounds
+        if (marble.y > H + 40 || marble.x < -40 || marble.x > W + 40) {
+          state = 'lost';
+          message = 'MARBLE LOST — ADJUST THIMBLES & RETRY';
+          messageTimer = 120;
+        }
+      }
+
+      // --- Rendering ---
+      function drawBackground() {
+        ctx.fillStyle = '#17130f';
+        ctx.fillRect(0, 0, W, H);
+
+        // Subtle blueprint grid
+        ctx.strokeStyle = 'rgba(218, 165, 82, 0.06)';
+        ctx.lineWidth = 1;
+        for (let x = 0; x <= W; x += 25) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, H);
+          ctx.stroke();
+        }
+        for (let y = 0; y <= H; y += 25) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(W, y);
+          ctx.stroke();
+        }
+      }
+
+      function drawPlatforms(lvl) {
+        for (const p of lvl.platforms) {
+          const slope = p.slope || 0;
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x + p.w, p.y + slope);
+          ctx.lineTo(p.x + p.w, p.y + slope + p.h);
+          ctx.lineTo(p.x, p.y + p.h);
+          ctx.closePath();
+
+          const grad = ctx.createLinearGradient(p.x, p.y, p.x, p.y + p.h + slope);
+          grad.addColorStop(0, '#5a4632');
+          grad.addColorStop(1, '#2f2318');
+          ctx.fillStyle = grad;
+          ctx.fill();
+
+          ctx.strokeStyle = '#9c784c';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      function drawStoppers(lvl) {
+        for (const st of lvl.stoppers) {
+          const grad = ctx.createLinearGradient(st.x, st.y, st.x + st.w, st.y);
+          grad.addColorStop(0, '#8b3a2b');
+          grad.addColorStop(0.5, '#c95c44');
+          grad.addColorStop(1, '#6e2a1e');
+          ctx.fillStyle = grad;
+          ctx.fillRect(st.x, st.y, st.w, st.h);
+          ctx.strokeStyle = '#f29f88';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(st.x, st.y, st.w, st.h);
+        }
+      }
+
+      function drawBridgesAndThimbles(lvl) {
+        for (let i = 0; i < lvl.bridges.length; i++) {
+          const b = lvl.bridges[i];
+          const t = b.thimble;
+
+          // Mechanical linkage line
+          ctx.save();
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = 'rgba(245, 185, 80, 0.32)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(t.x, t.y - t.r);
+          ctx.lineTo(b.x + (b.val * b.dir) / 2, b.y + b.h);
+          ctx.stroke();
+          ctx.restore();
+
+          // Bridge body (amber glass + brass frame)
+          const bx = b.dir === 1 ? b.x : b.x - b.val;
+          const grad = ctx.createLinearGradient(bx, b.y, bx, b.y + b.h);
+          grad.addColorStop(0, '#ffcf6e');
+          grad.addColorStop(0.5, '#d98a26');
+          grad.addColorStop(1, '#8c4e0e');
+          ctx.fillStyle = grad;
+          ctx.fillRect(bx, b.y, b.val, b.h);
+
+          ctx.strokeStyle = '#ffe5a3';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(bx, b.y, b.val, b.h);
+
+          // Millimeter ticks on bridge
+          ctx.strokeStyle = 'rgba(40, 20, 5, 0.45)';
+          ctx.lineWidth = 1;
+          for (let tx = bx + 10; tx < bx + b.val - 4; tx += 10) {
+            ctx.beginPath();
+            ctx.moveTo(tx, b.y);
+            ctx.lineTo(tx, b.y + 5);
+            ctx.stroke();
+          }
+
+          // Thimble dial
+          const isHover = hoveredThimble === i || draggingThimble === i;
+          ctx.save();
+          ctx.translate(t.x, t.y);
+
+          // Outer glow when hovered
+          if (isHover) {
+            ctx.beginPath();
+            ctx.arc(0, 0, t.r + 6, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255, 196, 87, 0.16)';
+            ctx.fill();
+          }
+
+          // Knurled brass ring
+          const tGrad = ctx.createRadialGradient(-8, -8, 4, 0, 0, t.r);
+          tGrad.addColorStop(0, '#f7d486');
+          tGrad.addColorStop(0.65, '#b87d2c');
+          tGrad.addColorStop(1, '#5e3c11');
+          ctx.beginPath();
+          ctx.arc(0, 0, t.r, 0, Math.PI * 2);
+          ctx.fillStyle = tGrad;
+          ctx.fill();
+          ctx.strokeStyle = isHover ? '#fff0c2' : '#d6a149';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Rotating tick marks
+          const rot = (b.val / 15) * Math.PI * 0.5;
+          ctx.save();
+          ctx.rotate(rot);
+          ctx.strokeStyle = '#382208';
+          ctx.lineWidth = 1.5;
+          for (let a = 0; a < 12; a++) {
+            const ang = (a / 12) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ang) * (t.r - 7), Math.sin(ang) * (t.r - 7));
+            ctx.lineTo(Math.cos(ang) * (t.r - 1), Math.sin(ang) * (t.r - 1));
+            ctx.stroke();
+          }
+          // Pointer notch
+          ctx.fillStyle = '#fff3d1';
+          ctx.beginPath();
+          ctx.arc(0, -t.r + 10, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          // Center readout
+          ctx.fillStyle = '#241606';
+          ctx.beginPath();
+          ctx.arc(0, 0, t.r * 0.48, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#ffd57e';
+          ctx.font = 'bold 11px monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`${Math.round(b.val)}`, 0, 0);
+
+          // Label below thimble
+          ctx.fillStyle = '#d9be93';
+          ctx.font = 'bold 11px sans-serif';
+          ctx.fillText(b.label, 0, t.r + 15);
+          ctx.restore();
+        }
+      }
+
+      function drawSpawnAndGoal(lvl) {
+        // Spawn hopper
+        ctx.save();
+        ctx.fillStyle = '#473726';
+        ctx.strokeStyle = '#a88454';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(lvl.spawn.x - 16, lvl.spawn.y - 26);
+        ctx.lineTo(lvl.spawn.x + 16, lvl.spawn.y - 26);
+        ctx.lineTo(lvl.spawn.x + 10, lvl.spawn.y - 10);
+        ctx.lineTo(lvl.spawn.x - 10, lvl.spawn.y - 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Goal Amber Cup
+        const g = lvl.goal;
+        ctx.save();
+        const gGrad = ctx.createRadialGradient(g.x, g.y, 4, g.x, g.y, g.r + 10);
+        gGrad.addColorStop(0, 'rgba(255, 200, 70, 0.65)');
+        gGrad.addColorStop(1, 'rgba(255, 160, 30, 0)');
+        ctx.fillStyle = gGrad;
+        ctx.beginPath();
+        ctx.arc(g.x, g.y, g.r + 10, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#ffcb66';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(g.x, g.y, g.r, 0.15 * Math.PI, 0.85 * Math.PI, false);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffe3a3';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('GOAL', g.x, g.y + g.r + 14);
+        ctx.restore();
+      }
+
+      function drawMarble() {
+        // Trail
+        for (let i = 0; i < marble.trail.length; i++) {
+          const pt = marble.trail[i];
+          const alpha = (i / marble.trail.length) * 0.25;
+          ctx.fillStyle = `rgba(255, 196, 80, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, marble.r * (0.4 + 0.5 * (i / marble.trail.length)), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Marble sphere
+        ctx.save();
+        ctx.translate(marble.x, marble.y);
+        const mGrad = ctx.createRadialGradient(-4, -4, 2, 0, 0, marble.r);
+        mGrad.addColorStop(0, '#fff4d6');
+        mGrad.addColorStop(0.45, '#f2a93b');
+        mGrad.addColorStop(1, '#7a4108');
+        ctx.fillStyle = mGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, marble.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Specular & rotation mark
+        ctx.rotate(marble.angle);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, marble.r * 0.55, 0, Math.PI * 0.7);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawHUD(lvl) {
+        // Header bar
+        ctx.fillStyle = 'rgba(20, 15, 10, 0.85)';
+        ctx.fillRect(0, 0, W, 62);
+        ctx.strokeStyle = '#4f3b24';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, 62);
+        ctx.lineTo(W, 62);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffd57e';
+        ctx.font = 'bold 18px Georgia, serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(`AMBER MICROMETER  —  ${lvl.name}`, 20, 26);
+
+        ctx.fillStyle = '#c9b089';
+        ctx.font = '13px sans-serif';
+        ctx.fillText(lvl.subtitle, 20, 47);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#e0c292';
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText(`LEVEL ${currentLevelIdx + 1}/${levels.length}   ATTEMPTS: ${attempts}`, W - 20, 36);
+
+        // Bottom control bar
+        ctx.fillStyle = 'rgba(20, 15, 10, 0.85)';
+        ctx.fillRect(0, 532, W, 68);
+        ctx.strokeStyle = '#4f3b24';
+        ctx.beginPath();
+        ctx.moveTo(0, 532);
+        ctx.lineTo(W, 532);
+        ctx.stroke();
+
+        // Buttons
+        for (const btn of buttons) {
+          const isHover = hoveredBtn === btn.id;
+          ctx.fillStyle = isHover ? '#694b28' : '#3d2c19';
+          ctx.strokeStyle = isHover ? '#ffd57e' : '#8c6738';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 6);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#f7e4be';
+          ctx.font = 'bold 12px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const label = btn.id === 'release' && state === 'won' ? 'NEXT LEVEL (SPACE)' : btn.label;
+          ctx.fillText(label, btn.x + btn.w / 2, btn.y + btn.h / 2);
+        }
+
+        // Level indicator between prev/next
+        ctx.fillStyle = '#d9be93';
+        ctx.font = 'bold 13px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${currentLevelIdx + 1} / ${levels.length}`, 710, 564);
+
+        // Instructions hint
+        ctx.fillStyle = '#9e8664';
+        ctx.font = '12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Drag thimbles up/down or scroll wheel to size bridges', 465, 564);
+
+        // Status banner
+        if (messageTimer > 0 && message) {
+          messageTimer--;
+          ctx.save();
+          ctx.fillStyle = state === 'won' ? 'rgba(42, 74, 34, 0.92)' : 'rgba(92, 32, 24, 0.92)';
+          ctx.strokeStyle = state === 'won' ? '#a6e37a' : '#f29f88';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(W / 2 - 210, 80, 420, 42, 8);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#fff4d6';
+          ctx.font = 'bold 15px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(message, W / 2, 101);
+          ctx.restore();
+        }
+      }
+
+      function loop() {
+        updatePhysics();
+        const lvl = levels[currentLevelIdx];
+
+        drawBackground();
+        drawPlatforms(lvl);
+        drawStoppers(lvl);
+        drawBridgesAndThimbles(lvl);
+        drawSpawnAndGoal(lvl);
+        drawMarble();
+        drawHUD(lvl);
+
+        requestAnimationFrame(loop);
+      }
+
+      loadLevel(0);
+      loop();
+    })();
+  </script>
+</body>
+</html>
