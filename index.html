@@ -98,24 +98,24 @@
         {
           name: 'I. First Calibration',
           subtitle: 'Turn the brass thimble to extend the amber bridge across the gap.',
-          spawn: { x: 110, y: 180 },
-          goal: { x: 670, y: 310, r: 22 },
+          spawn: { x: 80, y: 338 },
+          goal: { x: 670, y: 350, r: 22 },
           platforms: [
-            { x: 60, y: 240, w: 190, h: 22, slope: 18 },
-            { x: 430, y: 310, w: 280, h: 24, slope: 0 }
+            { x: 40, y: 350, w: 210, h: 22, slope: 0 },
+            { x: 430, y: 350, w: 280, h: 24, slope: 0 }
           ],
           stoppers: [],
           bridges: [
             {
               label: 'SPAN A',
               x: 250,
-              y: 258,
+              y: 350,
               h: 16,
               minLen: 20,
               maxLen: 230,
               val: 65,
               dir: 1,
-              thimble: { x: 250, y: 390, r: 34 }
+              thimble: { x: 250, y: 445, r: 34 }
             }
           ]
         },
@@ -348,6 +348,7 @@
           return;
         }
         resetMarble();
+        marble.vx = 120; // 120 px/s rolling speed
         gameState.status = 'rolling';
         gameState.attempts++;
       }
@@ -551,13 +552,13 @@
 
         const lvl = levels[gameState.currentLevelIdx];
         const subSteps = 4;
-        const stepDt = (dt * 60) / subSteps;
-        const gravity = 0.34;
+        const subDt = dt / subSteps;
+        const gravity = 900; // 900 px/s^2
 
         for (let s = 0; s < subSteps; s++) {
-          marble.vy += gravity * stepDt;
-          marble.x += marble.vx * stepDt;
-          marble.y += marble.vy * stepDt;
+          marble.vy += gravity * subDt;
+          marble.x += marble.vx * subDt;
+          marble.y += marble.vy * subDt;
 
           // Collide with platforms (top sloped surface + sides)
           for (const p of lvl.platforms) {
@@ -584,7 +585,7 @@
           }
         }
 
-        marble.angle += marble.vx * 0.08;
+        marble.angle += (marble.vx * dt) / marble.r;
         marble.trail.push({ x: marble.x, y: marble.y });
         if (marble.trail.length > 18) marble.trail.shift();
 
@@ -941,7 +942,12 @@
         ctx.arc(0, 0, marble.r, 0, Math.PI * 2);
         ctx.fill();
 
-        // Specular & rotation mark
+        // Glossy specular highlight & rotation mark
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+        ctx.beginPath();
+        ctx.ellipse(-marble.r * 0.35, -marble.r * 0.35, marble.r * 0.28, marble.r * 0.16, -Math.PI / 4, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.rotate(marble.angle);
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
         ctx.lineWidth = 1.5;
