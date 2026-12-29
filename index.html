@@ -609,26 +609,130 @@
         }
       }
 
-      // --- Rendering ---
-      function drawBackground() {
-        ctx.fillStyle = '#17130f';
-        ctx.fillRect(0, 0, W, H);
+      // --- Cached Dark Amber Cavern Background (generated once) ---
+      const bgCanvas = document.createElement('canvas');
+      bgCanvas.width = W;
+      bgCanvas.height = H;
 
-        // Subtle blueprint grid
-        ctx.strokeStyle = 'rgba(218, 165, 82, 0.06)';
-        ctx.lineWidth = 1;
+      function generateCavernBackground() {
+        const bctx = bgCanvas.getContext('2d');
+
+        // Deep dark amber cavern gradient
+        const bgGrad = bctx.createRadialGradient(W / 2, H / 2, 80, W / 2, H / 2, 520);
+        bgGrad.addColorStop(0, '#1c140d');
+        bgGrad.addColorStop(0.65, '#130d08');
+        bgGrad.addColorStop(1, '#0a0604');
+        bctx.fillStyle = bgGrad;
+        bctx.fillRect(0, 0, W, H);
+
+        // Subtle blueprint grid in the clear central play area
+        bctx.strokeStyle = 'rgba(218, 165, 82, 0.045)';
+        bctx.lineWidth = 1;
         for (let x = 0; x <= W; x += 25) {
-          ctx.beginPath();
-          ctx.moveTo(x, 0);
-          ctx.lineTo(x, H);
-          ctx.stroke();
+          bctx.beginPath();
+          bctx.moveTo(x, 0);
+          bctx.lineTo(x, H);
+          bctx.stroke();
         }
         for (let y = 0; y <= H; y += 25) {
-          ctx.beginPath();
-          ctx.moveTo(0, y);
-          ctx.lineTo(W, y);
-          ctx.stroke();
+          bctx.beginPath();
+          bctx.moveTo(0, y);
+          bctx.lineTo(W, y);
+          bctx.stroke();
         }
+
+        // Helper: draw a faceted rock polygon along the outer edges
+        function drawRock(points, fill, stroke) {
+          bctx.beginPath();
+          bctx.moveTo(points[0][0], points[0][1]);
+          for (let i = 1; i < points.length; i++) {
+            bctx.lineTo(points[i][0], points[i][1]);
+          }
+          bctx.closePath();
+          bctx.fillStyle = fill;
+          bctx.fill();
+          bctx.strokeStyle = stroke;
+          bctx.lineWidth = 1;
+          bctx.stroke();
+        }
+
+        // Border rocks (kept outside the central play area)
+        const rocks = [
+          // Top-left & top-right stalactite clusters
+          [[0, 62], [45, 62], [32, 92], [12, 110], [0, 105]],
+          [[745, 62], [800, 62], [800, 120], [772, 108], [758, 82]],
+          // Left wall rocks
+          [[0, 180], [26, 205], [34, 260], [18, 310], [0, 325]],
+          [[0, 380], [28, 405], [22, 470], [42, 510], [0, 532]],
+          // Right wall rocks
+          [[800, 175], [770, 200], [762, 255], [782, 305], [800, 320]],
+          [[800, 370], [768, 395], [774, 465], [756, 515], [800, 532]]
+        ];
+
+        for (const pts of rocks) {
+          drawRock(pts, '#221810', 'rgba(130, 92, 48, 0.28)');
+        }
+
+        // Glowing amber pieces embedded in the border rocks
+        const amberPieces = [
+          { x: 18, y: 84, s: 8 },
+          { x: 778, y: 92, s: 9 },
+          { x: 16, y: 245, s: 10 },
+          { x: 20, y: 445, s: 8 },
+          { x: 780, y: 238, s: 9 },
+          { x: 776, y: 452, s: 10 }
+        ];
+
+        for (const a of amberPieces) {
+          const glow = bctx.createRadialGradient(a.x, a.y, 1, a.x, a.y, a.s * 2.8);
+          glow.addColorStop(0, 'rgba(255, 190, 70, 0.45)');
+          glow.addColorStop(1, 'rgba(255, 140, 20, 0)');
+          bctx.fillStyle = glow;
+          bctx.beginPath();
+          bctx.arc(a.x, a.y, a.s * 2.8, 0, Math.PI * 2);
+          bctx.fill();
+
+          bctx.fillStyle = '#e89b2d';
+          bctx.strokeStyle = '#ffd98a';
+          bctx.lineWidth = 1;
+          bctx.beginPath();
+          bctx.moveTo(a.x, a.y - a.s);
+          bctx.lineTo(a.x + a.s * 0.7, a.y - a.s * 0.2);
+          bctx.lineTo(a.x + a.s * 0.4, a.y + a.s * 0.8);
+          bctx.lineTo(a.x - a.s * 0.6, a.y + a.s * 0.6);
+          bctx.lineTo(a.x - a.s * 0.7, a.y - a.s * 0.3);
+          bctx.closePath();
+          bctx.fill();
+          bctx.stroke();
+        }
+
+        // Small spiral fossils etched into border rocks
+        const fossils = [
+          { x: 14, y: 288, r: 9 },
+          { x: 784, y: 278, r: 9 },
+          { x: 18, y: 492, r: 10 },
+          { x: 782, y: 495, r: 8 }
+        ];
+
+        bctx.strokeStyle = 'rgba(210, 175, 125, 0.28)';
+        bctx.lineWidth = 1.2;
+        for (const f of fossils) {
+          bctx.beginPath();
+          for (let t = 0; t < Math.PI * 4; t += 0.3) {
+            const rad = (t / (Math.PI * 4)) * f.r;
+            const fx = f.x + Math.cos(t) * rad;
+            const fy = f.y + Math.sin(t) * rad;
+            if (t === 0) bctx.moveTo(fx, fy);
+            else bctx.lineTo(fx, fy);
+          }
+          bctx.stroke();
+        }
+      }
+
+      generateCavernBackground();
+
+      function drawBackground() {
+        ctx.drawImage(bgCanvas, 0, 0);
       }
 
       function drawPlatforms(lvl) {
