@@ -592,6 +592,11 @@
         SFX.switch();
       }
 
+      // --- Calibration Helpers (Viva Summary) ---
+      // Readings for pxPerUnit bridges are stored as whole hundredths (0..1500 = 0.00..15.00 mm)
+      // in steps of 5 (0.05 mm) to avoid floating-point rounding errors.
+      // Pixel length = (reading / 100) * 10 px, so 8.50 -> 85px and 12.50 -> 125px.
+      // A bridge is considered calibrated when |val - target| <= 10 hundredths (0.10 mm).
       function getBridgeLengthPx(b) {
         return b.pxPerUnit ? (b.val / 100) * b.pxPerUnit : b.val;
       }
@@ -800,6 +805,11 @@
       });
 
       // --- Physics ---
+      // --- Collision Detection (Viva Summary) ---
+      // 1. Circle-vs-Segment: projects the marble center onto the ledge/mirror line segment,
+      //    clamps t to [0, 1], resolves positional overlap along the surface normal,
+      //    and reflects velocity with restitution + light rolling friction.
+      // 2. Circle-vs-AABB: clamps marble center to the rectangle bounds to check overlap.
       function collideCircleSegment(cx, cy, r, x1, y1, x2, y2, restitution = 0.25) {
         const dx = x2 - x1;
         const dy = y2 - y1;
@@ -1914,6 +1924,9 @@
         drawStatusOverlay();
       }
 
+      // --- Game Loop (Viva Summary) ---
+      // Uses requestAnimationFrame with delta time (dt in seconds), capped at 0.05s
+      // to keep physics stable across frame drops. update(dt) and draw() are kept separate.
       function loop(timestamp) {
         if (!gameState.lastTime) {
           gameState.lastTime = timestamp;
