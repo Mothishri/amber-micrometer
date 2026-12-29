@@ -73,6 +73,7 @@
         warnedThimble: null,
         thimbleClicks: [0, 0, 0],
         shieldedThimbles: [false, false, false],
+        thimbleLocks: [0, 0, 0],
         message: '',
         messageTimer: 0,
         lastTime: 0,
@@ -382,6 +383,7 @@
         gameState.warnedThimble = null;
         gameState.thimbleClicks = [0, 0, 0];
         gameState.shieldedThimbles = [false, false, false];
+        gameState.thimbleLocks = [0, 0, 0];
         gameState.message = '';
         gameState.messageTimer = 0;
       }
@@ -444,6 +446,7 @@
       }
 
       function setBridgeVal(bridgeIdx, newVal) {
+        if (gameState.thimbleLocks[bridgeIdx] > 0) return;
         const lvl = levels[gameState.currentLevelIdx];
         const b = lvl.bridges[bridgeIdx];
         if (!b) return;
@@ -698,6 +701,12 @@
 
         // Level 2 resin drip every 4 seconds
         if (gameState.screen === 'playing' && activeLvl.hasResinDrip && (gameState.status === 'aiming' || gameState.status === 'rolling')) {
+          for (let i = 0; i < gameState.thimbleLocks.length; i++) {
+            if (gameState.thimbleLocks[i] > 0) {
+              gameState.thimbleLocks[i] = Math.max(0, gameState.thimbleLocks[i] - dt);
+            }
+          }
+
           gameState.dripTimer += dt;
           if (gameState.dripTimer >= 4) {
             gameState.dripTimer = 0;
@@ -705,8 +714,10 @@
             if (!gameState.shieldedThimbles[targetIdx]) {
               gameState.warnedThimble = targetIdx;
             }
+            const aimAtThimble = Math.random() < 0.6;
+            const spawnX = aimAtThimble ? activeLvl.bridges[targetIdx].thimble.x : marble.x;
             gameState.drips.push({
-              x: marble.x,
+              x: spawnX,
               y: 65,
               vy: 220,
               r: 8
@@ -716,6 +727,23 @@
           for (let i = gameState.drips.length - 1; i >= 0; i--) {
             const d = gameState.drips[i];
             d.y += d.vy * dt;
+
+            // Check hit on thimbles
+            let hitThimble = false;
+            for (let ti = 0; ti < activeLvl.bridges.length; ti++) {
+              const t = activeLvl.bridges[ti].thimble;
+              if (Math.hypot(d.x - t.x, d.y - t.y) < t.r + d.r) {
+                if (!gameState.shieldedThimbles[ti]) {
+                  gameState.thimbleLocks[ti] = 3.0;
+                  gameState.message = `${activeLvl.bridges[ti].label} LOCKED (3s)!`;
+                  gameState.messageTimer = 1.5;
+                }
+                gameState.drips.splice(i, 1);
+                hitThimble = true;
+                break;
+              }
+            }
+            if (hitThimble) continue;
 
             // Check hit on marble
             if (Math.hypot(d.x - marble.x, d.y - marble.y) < marble.r + d.r) {
@@ -1223,9 +1251,13 @@
           ctx.textAlign = 'center';
 
           // Label below thimble
-          ctx.fillStyle = '#d9be93';
+          ctx.fillStyle = gameState.thimbleLocks[i] > 0 ? '#f26d6d' : '#d9be93';
           ctx.font = 'bold 11px sans-serif';
-          ctx.fillText(b.label, 0, t.r + 15);
+          const lblText =
+            gameState.thimbleLocks[i] > 0
+              ? `LOCKED ${Math.ceil(gameState.thimbleLocks[i])}s`
+              : b.label;
+          ctx.fillText(lblText, 0, t.r + 15);
           ctx.restore();
         }
       }
