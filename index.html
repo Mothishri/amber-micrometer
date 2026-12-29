@@ -76,6 +76,8 @@
         thimbleClicks: [0, 0, 0],
         shieldedThimbles: [false, false, false],
         thimbleLocks: [0, 0, 0],
+        particles: [],
+        wasCorrect: [false, false, false],
         message: '',
         messageTimer: 0,
         lastTime: 0,
@@ -442,6 +444,48 @@
         };
       })();
 
+      const MAX_PARTICLES = 150;
+
+      function spawnParticle(p) {
+        if (gameState.particles.length >= MAX_PARTICLES) {
+          gameState.particles.shift();
+        }
+        gameState.particles.push(p);
+      }
+
+      function spawnSparks(x, y, count = 14) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const speed = 50 + Math.random() * 110;
+          spawnParticle({
+            type: 'spark',
+            x,
+            y,
+            vx: Math.cos(ang) * speed,
+            vy: Math.sin(ang) * speed - 30,
+            life: 0.45 + Math.random() * 0.25,
+            maxLife: 0.7,
+            r: 2 + Math.random() * 1.5
+          });
+        }
+      }
+
+      function initDust() {
+        for (let i = 0; i < 28; i++) {
+          spawnParticle({
+            type: 'dust',
+            x: Math.random() * W,
+            y: 62 + Math.random() * (H - 130),
+            vx: (Math.random() - 0.5) * 12,
+            vy: -4 - Math.random() * 10,
+            life: 1,
+            maxLife: 1,
+            r: 1 + Math.random() * 1.6
+          });
+        }
+      }
+      initDust();
+
       function toggleMute() {
         gameState.muted = !gameState.muted;
       }
@@ -562,6 +606,14 @@
         b.val = clamped;
         if (delta !== 0) {
           SFX.click();
+          if (b.target !== undefined) {
+            const tol = b.pxPerUnit ? 10 : 6;
+            const isCorrect = Math.abs(b.val - b.target) <= tol;
+            if (isCorrect && !gameState.wasCorrect[bridgeIdx]) {
+              spawnSparks(b.thimble.x, b.thimble.y, 16);
+            }
+            gameState.wasCorrect[bridgeIdx] = isCorrect;
+          }
         }
 
         if (b.coupled && Math.abs(delta) > 0.001) {
@@ -888,6 +940,27 @@
           }
         }
 
+        // Update floating dust and sparks (capped at MAX_PARTICLES = 150)
+        for (let i = gameState.particles.length - 1; i >= 0; i--) {
+          const p = gameState.particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.type === 'dust') {
+            if (p.y < 62) {
+              p.y = H - 70;
+              p.x = Math.random() * W;
+            }
+            if (p.x < 0) p.x = W;
+            if (p.x > W) p.x = 0;
+          } else {
+            p.vy += 260 * dt;
+            p.life -= dt;
+            if (p.life <= 0) {
+              gameState.particles.splice(i, 1);
+            }
+          }
+        }
+
         if (gameState.status === 'capturing') {
           const g = levels[gameState.currentLevelIdx].goal;
           gameState.captureAnim = Math.min(1, gameState.captureAnim + dt * 2.2);
@@ -968,7 +1041,7 @@
 
         marble.angle += (marble.vx * dt) / marble.r;
         marble.trail.push({ x: marble.x, y: marble.y });
-        if (marble.trail.length > 18) marble.trail.shift();
+        if (marble.trail.length > 12) marble.trail.shift();
 
         // Check goal
         const g = lvl.goal;
@@ -1408,6 +1481,27 @@
         ctx.arc(g.x, g.y, (g.r + 14) * pulse, 0, Math.PI * 2);
         ctx.fill();
 
+        // Update floating dust and sparks (capped at MAX_PARTICLES = 150)
+        for (let i = gameState.particles.length - 1; i >= 0; i--) {
+          const p = gameState.particles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.type === 'dust') {
+            if (p.y < 62) {
+              p.y = H - 70;
+              p.x = Math.random() * W;
+            }
+            if (p.x < 0) p.x = W;
+            if (p.x > W) p.x = 0;
+          } else {
+            p.vy += 260 * dt;
+            p.life -= dt;
+            if (p.life <= 0) {
+              gameState.particles.splice(i, 1);
+            }
+          }
+        }
+
         if (gameState.status === 'capturing') {
           ctx.strokeStyle = `rgba(255, 230, 140, ${1 - gameState.captureAnim})`;
           ctx.lineWidth = 2.5;
@@ -1750,6 +1844,30 @@
         ctx.restore();
       }
 
+      function drawParticlesAndGlow() {
+        // Subtle ambient amber glow in the play area
+        const amb = ctx.createRadialGradient(W / 2, H * 0.55, 30, W / 2, H * 0.55, 360);
+        amb.addColorStop(0, 'rgba(255, 175, 55, 0.08)');
+        amb.addColorStop(1, 'rgba(255, 140, 20, 0)');
+        ctx.fillStyle = amb;
+        ctx.fillRect(0, 62, W, H - 130);
+
+        for (const p of gameState.particles) {
+          if (p.type === 'dust') {
+            ctx.fillStyle = 'rgba(255, 215, 130, 0.28)';
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            const alpha = Math.max(0, p.life / p.maxLife);
+            ctx.fillStyle = `rgba(255, 230, 120, ${alpha})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
       function draw() {
         if (gameState.screen === 'title') {
           drawTitleScreen();
@@ -1763,6 +1881,7 @@
         const lvl = levels[gameState.currentLevelIdx];
 
         drawBackground();
+        drawParticlesAndGlow();
         drawPlatforms(lvl);
         drawStoppers(lvl);
         drawBridgesAndThimbles(lvl);
