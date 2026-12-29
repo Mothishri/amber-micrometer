@@ -97,25 +97,39 @@
       const levels = [
         {
           name: 'I. First Calibration',
-          subtitle: 'Turn the brass thimble to extend the amber bridge across the gap.',
+          subtitle: 'Turn the thimbles to extend the chained bridge sections (reading × 10 px) across the 240px gap.',
           spawn: { x: 80, y: 338 },
           goal: { x: 670, y: 350, r: 22 },
           platforms: [
-            { x: 40, y: 350, w: 210, h: 22, slope: 0 },
-            { x: 430, y: 350, w: 280, h: 24, slope: 0 }
+            { x: 40, y: 350, w: 160, h: 22, slope: 0 },
+            { x: 440, y: 350, w: 300, h: 24, slope: 0 }
           ],
           stoppers: [],
+          sequentialBridges: true,
           bridges: [
             {
               label: 'SPAN A',
-              x: 250,
+              x: 200,
               y: 350,
               h: 16,
-              minLen: 20,
-              maxLen: 230,
-              val: 65,
+              minLen: 1,
+              maxLen: 15,
+              val: 6,
+              pxPerUnit: 10,
               dir: 1,
-              thimble: { x: 250, y: 445, r: 34 }
+              thimble: { x: 245, y: 445, r: 34 }
+            },
+            {
+              label: 'SPAN B',
+              x: 200,
+              y: 350,
+              h: 16,
+              minLen: 1,
+              maxLen: 15,
+              val: 6,
+              pxPerUnit: 10,
+              dir: 1,
+              thimble: { x: 395, y: 445, r: 34 }
             }
           ]
         },
@@ -431,7 +445,9 @@
 
         if (gameState.draggingThimble !== null) {
           const dy = gameState.dragStartY - pos.y;
-          setBridgeVal(gameState.draggingThimble, gameState.dragStartVal + dy * 0.9);
+          const b = levels[gameState.currentLevelIdx].bridges[gameState.draggingThimble];
+          const sensitivity = b.pxPerUnit ? 0.08 : 0.9;
+          setBridgeVal(gameState.draggingThimble, gameState.dragStartVal + dy * sensitivity);
           return;
         }
 
@@ -467,8 +483,10 @@
         if (gameState.hoveredThimble !== null) {
           e.preventDefault();
           const lvl = levels[gameState.currentLevelIdx];
-          const step = e.deltaY < 0 ? 4 : -4;
-          setBridgeVal(gameState.hoveredThimble, lvl.bridges[gameState.hoveredThimble].val + step);
+          const b = lvl.bridges[gameState.hoveredThimble];
+          const stepSize = b.pxPerUnit ? 0.5 : 4;
+          const step = e.deltaY < 0 ? stepSize : -stepSize;
+          setBridgeVal(gameState.hoveredThimble, b.val + step);
         }
       }, { passive: false });
 
@@ -571,12 +589,15 @@
           }
 
           // Collide with bridges
+          let chainX = lvl.bridges.length ? lvl.bridges[0].x : 0;
           for (const b of lvl.bridges) {
-            const x1 = b.x;
-            const x2 = b.x + b.val * b.dir;
+            const lenPx = b.pxPerUnit ? b.val * b.pxPerUnit : b.val;
+            const x1 = lvl.sequentialBridges ? chainX : b.x;
+            const x2 = x1 + lenPx * b.dir;
             const minX = Math.min(x1, x2);
             const maxX = Math.max(x1, x2);
             collideCircleRect(minX, b.y, maxX - minX, b.h);
+            chainX = x2;
           }
 
           // Collide with stoppers
@@ -775,9 +796,13 @@
       }
 
       function drawBridgesAndThimbles(lvl) {
+        let chainX = lvl.bridges.length ? lvl.bridges[0].x : 0;
         for (let i = 0; i < lvl.bridges.length; i++) {
           const b = lvl.bridges[i];
           const t = b.thimble;
+          const lenPx = b.pxPerUnit ? b.val * b.pxPerUnit : b.val;
+          const startX = lvl.sequentialBridges ? chainX : b.x;
+          chainX = startX + lenPx * b.dir;
 
           // Mechanical linkage line
           ctx.save();
@@ -786,27 +811,27 @@
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.moveTo(t.x, t.y - t.r);
-          ctx.lineTo(b.x + (b.val * b.dir) / 2, b.y + b.h);
+          ctx.lineTo(startX + (lenPx * b.dir) / 2, b.y + b.h);
           ctx.stroke();
           ctx.restore();
 
           // Bridge body (amber glass + brass frame)
-          const bx = b.dir === 1 ? b.x : b.x - b.val;
+          const bx = b.dir === 1 ? startX : startX - lenPx;
           const grad = ctx.createLinearGradient(bx, b.y, bx, b.y + b.h);
           grad.addColorStop(0, '#ffcf6e');
           grad.addColorStop(0.5, '#d98a26');
           grad.addColorStop(1, '#8c4e0e');
           ctx.fillStyle = grad;
-          ctx.fillRect(bx, b.y, b.val, b.h);
+          ctx.fillRect(bx, b.y, lenPx, b.h);
 
           ctx.strokeStyle = '#ffe5a3';
           ctx.lineWidth = 1.5;
-          ctx.strokeRect(bx, b.y, b.val, b.h);
+          ctx.strokeRect(bx, b.y, lenPx, b.h);
 
           // Millimeter ticks on bridge
           ctx.strokeStyle = 'rgba(40, 20, 5, 0.45)';
           ctx.lineWidth = 1;
-          for (let tx = bx + 10; tx < bx + b.val - 4; tx += 10) {
+          for (let tx = bx + 10; tx < bx + lenPx - 4; tx += 10) {
             ctx.beginPath();
             ctx.moveTo(tx, b.y);
             ctx.lineTo(tx, b.y + 5);
@@ -869,7 +894,8 @@
           ctx.font = 'bold 11px monospace';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(`${Math.round(b.val)}`, 0, 0);
+          const readout = b.pxPerUnit ? b.val.toFixed(1) : `${Math.round(b.val)}`;
+          ctx.fillText(readout, 0, 0);
 
           // Label below thimble
           ctx.fillStyle = '#d9be93';
