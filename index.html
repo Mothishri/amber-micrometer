@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -11,6 +12,7 @@
       padding: 0;
       user-select: none;
     }
+
     body {
       background: radial-gradient(circle at center, #241d17 0%, #100d0a 100%);
       color: #f3dfb8;
@@ -22,6 +24,7 @@
       justify-content: center;
       overflow: hidden;
     }
+
     .frame {
       padding: 12px;
       border-radius: 14px;
@@ -31,6 +34,7 @@
         inset 0 1px 1px rgba(255, 214, 140, 0.25);
       border: 1px solid #5c4429;
     }
+
     canvas {
       display: block;
       width: 800px;
@@ -41,6 +45,7 @@
     }
   </style>
 </head>
+
 <body>
   <div class="frame">
     <canvas id="game" width="800" height="600"></canvas>
@@ -53,30 +58,35 @@
       const W = 800;
       const H = 600;
 
-      // --- Game State ---
-      let currentLevelIdx = 0;
-      let state = 'aiming'; // 'aiming' | 'rolling' | 'won' | 'lost'
-      let attempts = 0;
-      let message = '';
-      let messageTimer = 0;
+      // --- Game State (all changing values in one object) ---
+      const gameState = {
+        currentLevelIdx: 0,
+        status: 'aiming', // 'aiming' | 'rolling' | 'won' | 'lost'
+        attempts: 0,
+        message: '',
+        messageTimer: 0,
+        lastTime: 0,
 
-      // Interaction state
-      let draggingThimble = null;
-      let dragStartY = 0;
-      let dragStartVal = 0;
-      let hoveredThimble = null;
-      let hoveredBtn = null;
+        // Interaction state
+        draggingThimble: null,
+        dragStartY: 0,
+        dragStartVal: 0,
+        hoveredThimble: null,
+        hoveredBtn: null,
 
-      // Marble state
-      const marble = {
-        x: 0,
-        y: 0,
-        vx: 0,
-        vy: 0,
-        r: 12,
-        angle: 0,
-        trail: []
+        // Marble state
+        marble: {
+          x: 0,
+          y: 0,
+          vx: 0,
+          vy: 0,
+          r: 12,
+          angle: 0,
+          trail: []
+        }
       };
+
+      const marble = gameState.marble;
 
       // --- Level Definitions ---
       // Coordinates in 800x600 space.
@@ -284,35 +294,36 @@
       ];
 
       function loadLevel(idx) {
-        currentLevelIdx = (idx + levels.length) % levels.length;
+        gameState.currentLevelIdx = (idx + levels.length) % levels.length;
         resetMarble();
-        state = 'aiming';
-        message = '';
+        gameState.status = 'aiming';
+        gameState.message = '';
+        gameState.messageTimer = 0;
       }
 
       function resetMarble() {
-        const lvl = levels[currentLevelIdx];
+        const lvl = levels[gameState.currentLevelIdx];
         marble.x = lvl.spawn.x;
         marble.y = lvl.spawn.y;
         marble.vx = 0;
         marble.vy = 0;
         marble.angle = 0;
         marble.trail = [];
-        state = 'aiming';
+        gameState.status = 'aiming';
       }
 
       function releaseMarble() {
-        if (state === 'won') {
-          loadLevel(currentLevelIdx + 1);
+        if (gameState.status === 'won') {
+          loadLevel(gameState.currentLevelIdx + 1);
           return;
         }
         resetMarble();
-        state = 'rolling';
-        attempts++;
+        gameState.status = 'rolling';
+        gameState.attempts++;
       }
 
       function setBridgeVal(bridgeIdx, newVal) {
-        const lvl = levels[currentLevelIdx];
+        const lvl = levels[gameState.currentLevelIdx];
         const b = lvl.bridges[bridgeIdx];
         const clamped = Math.max(b.minLen, Math.min(b.maxLen, newVal));
         const delta = clamped - b.val;
@@ -344,21 +355,21 @@
           if (pos.x >= btn.x && pos.x <= btn.x + btn.w && pos.y >= btn.y && pos.y <= btn.y + btn.h) {
             if (btn.id === 'release') releaseMarble();
             else if (btn.id === 'reset') resetMarble();
-            else if (btn.id === 'prev') loadLevel(currentLevelIdx - 1);
-            else if (btn.id === 'next') loadLevel(currentLevelIdx + 1);
+            else if (btn.id === 'prev') loadLevel(gameState.currentLevelIdx - 1);
+            else if (btn.id === 'next') loadLevel(gameState.currentLevelIdx + 1);
             return;
           }
         }
 
         // Check thimbles
-        const lvl = levels[currentLevelIdx];
+        const lvl = levels[gameState.currentLevelIdx];
         for (let i = 0; i < lvl.bridges.length; i++) {
           const t = lvl.bridges[i].thimble;
           const dist = Math.hypot(pos.x - t.x, pos.y - t.y);
           if (dist <= t.r + 8) {
-            draggingThimble = i;
-            dragStartY = pos.y;
-            dragStartVal = lvl.bridges[i].val;
+            gameState.draggingThimble = i;
+            gameState.dragStartY = pos.y;
+            gameState.dragStartVal = lvl.bridges[i].val;
             return;
           }
         }
@@ -367,44 +378,44 @@
       window.addEventListener('mousemove', (e) => {
         const pos = getMousePos(e);
 
-        if (draggingThimble !== null) {
-          const dy = dragStartY - pos.y;
-          setBridgeVal(draggingThimble, dragStartVal + dy * 0.9);
+        if (gameState.draggingThimble !== null) {
+          const dy = gameState.dragStartY - pos.y;
+          setBridgeVal(gameState.draggingThimble, gameState.dragStartVal + dy * 0.9);
           return;
         }
 
         // Hover detection
-        hoveredBtn = null;
+        gameState.hoveredBtn = null;
         for (const btn of buttons) {
           if (pos.x >= btn.x && pos.x <= btn.x + btn.w && pos.y >= btn.y && pos.y <= btn.y + btn.h) {
-            hoveredBtn = btn.id;
+            gameState.hoveredBtn = btn.id;
             break;
           }
         }
 
-        hoveredThimble = null;
-        const lvl = levels[currentLevelIdx];
+        gameState.hoveredThimble = null;
+        const lvl = levels[gameState.currentLevelIdx];
         for (let i = 0; i < lvl.bridges.length; i++) {
           const t = lvl.bridges[i].thimble;
           if (Math.hypot(pos.x - t.x, pos.y - t.y) <= t.r + 8) {
-            hoveredThimble = i;
+            gameState.hoveredThimble = i;
             break;
           }
         }
 
-        canvas.style.cursor = hoveredThimble !== null ? 'ns-resize' : hoveredBtn ? 'pointer' : 'default';
+        canvas.style.cursor = gameState.hoveredThimble !== null ? 'ns-resize' : gameState.hoveredBtn ? 'pointer' : 'default';
       });
 
       window.addEventListener('mouseup', () => {
-        draggingThimble = null;
+        gameState.draggingThimble = null;
       });
 
       canvas.addEventListener('wheel', (e) => {
-        if (hoveredThimble !== null) {
+        if (gameState.hoveredThimble !== null) {
           e.preventDefault();
-          const lvl = levels[currentLevelIdx];
+          const lvl = levels[gameState.currentLevelIdx];
           const step = e.deltaY < 0 ? 4 : -4;
-          setBridgeVal(hoveredThimble, lvl.bridges[hoveredThimble].val + step);
+          setBridgeVal(gameState.hoveredThimble, lvl.bridges[gameState.hoveredThimble].val + step);
         }
       }, { passive: false });
 
@@ -415,9 +426,9 @@
         } else if (e.code === 'KeyR') {
           resetMarble();
         } else if (e.code === 'ArrowRight') {
-          loadLevel(currentLevelIdx + 1);
+          loadLevel(gameState.currentLevelIdx + 1);
         } else if (e.code === 'ArrowLeft') {
-          loadLevel(currentLevelIdx - 1);
+          loadLevel(gameState.currentLevelIdx - 1);
         }
       });
 
@@ -478,18 +489,22 @@
         }
       }
 
-      function updatePhysics() {
-        if (state !== 'rolling') return;
+      function update(dt) {
+        if (gameState.messageTimer > 0) {
+          gameState.messageTimer = Math.max(0, gameState.messageTimer - dt);
+        }
 
-        const lvl = levels[currentLevelIdx];
+        if (gameState.status !== 'rolling') return;
+
+        const lvl = levels[gameState.currentLevelIdx];
         const subSteps = 4;
-        const dt = 1 / subSteps;
+        const stepDt = (dt * 60) / subSteps;
         const gravity = 0.34;
 
         for (let s = 0; s < subSteps; s++) {
-          marble.vy += gravity * dt;
-          marble.x += marble.vx * dt;
-          marble.y += marble.vy * dt;
+          marble.vy += gravity * stepDt;
+          marble.x += marble.vx * stepDt;
+          marble.y += marble.vy * stepDt;
 
           // Collide with platforms (top sloped surface + sides)
           for (const p of lvl.platforms) {
@@ -523,16 +538,16 @@
         // Check goal
         const g = lvl.goal;
         if (Math.hypot(marble.x - g.x, marble.y - g.y) < g.r + marble.r * 0.4) {
-          state = 'won';
-          message = 'CALIBRATION COMPLETE!';
-          messageTimer = 180;
+          gameState.status = 'won';
+          gameState.message = 'CALIBRATION COMPLETE!';
+          gameState.messageTimer = 3.0;
         }
 
         // Check out of bounds
         if (marble.y > H + 40 || marble.x < -40 || marble.x > W + 40) {
-          state = 'lost';
-          message = 'MARBLE LOST — ADJUST THIMBLES & RETRY';
-          messageTimer = 120;
+          gameState.status = 'lost';
+          gameState.message = 'MARBLE LOST — ADJUST THIMBLES & RETRY';
+          gameState.messageTimer = 2.0;
         }
       }
 
@@ -636,7 +651,7 @@
           }
 
           // Thimble dial
-          const isHover = hoveredThimble === i || draggingThimble === i;
+          const isHover = gameState.hoveredThimble === i || gameState.draggingThimble === i;
           ctx.save();
           ctx.translate(t.x, t.y);
 
@@ -797,7 +812,7 @@
         ctx.textAlign = 'right';
         ctx.fillStyle = '#e0c292';
         ctx.font = 'bold 13px monospace';
-        ctx.fillText(`LEVEL ${currentLevelIdx + 1}/${levels.length}   ATTEMPTS: ${attempts}`, W - 20, 36);
+        ctx.fillText(`LEVEL ${gameState.currentLevelIdx + 1}/${levels.length}   ATTEMPTS: ${gameState.attempts}`, W - 20, 36);
 
         // Bottom control bar
         ctx.fillStyle = 'rgba(20, 15, 10, 0.85)';
@@ -810,7 +825,7 @@
 
         // Buttons
         for (const btn of buttons) {
-          const isHover = hoveredBtn === btn.id;
+          const isHover = gameState.hoveredBtn === btn.id;
           ctx.fillStyle = isHover ? '#694b28' : '#3d2c19';
           ctx.strokeStyle = isHover ? '#ffd57e' : '#8c6738';
           ctx.lineWidth = 1.5;
@@ -823,7 +838,7 @@
           ctx.font = 'bold 12px sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          const label = btn.id === 'release' && state === 'won' ? 'NEXT LEVEL (SPACE)' : btn.label;
+          const label = btn.id === 'release' && gameState.status === 'won' ? 'NEXT LEVEL (SPACE)' : btn.label;
           ctx.fillText(label, btn.x + btn.w / 2, btn.y + btn.h / 2);
         }
 
@@ -832,7 +847,7 @@
         ctx.font = 'bold 13px monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`${currentLevelIdx + 1} / ${levels.length}`, 710, 564);
+        ctx.fillText(`${gameState.currentLevelIdx + 1} / ${levels.length}`, 710, 564);
 
         // Instructions hint
         ctx.fillStyle = '#9e8664';
@@ -841,11 +856,10 @@
         ctx.fillText('Drag thimbles up/down or scroll wheel to size bridges', 465, 564);
 
         // Status banner
-        if (messageTimer > 0 && message) {
-          messageTimer--;
+        if (gameState.messageTimer > 0 && gameState.message) {
           ctx.save();
-          ctx.fillStyle = state === 'won' ? 'rgba(42, 74, 34, 0.92)' : 'rgba(92, 32, 24, 0.92)';
-          ctx.strokeStyle = state === 'won' ? '#a6e37a' : '#f29f88';
+          ctx.fillStyle = gameState.status === 'won' ? 'rgba(42, 74, 34, 0.92)' : 'rgba(92, 32, 24, 0.92)';
+          ctx.strokeStyle = gameState.status === 'won' ? '#a6e37a' : '#f29f88';
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.roundRect(W / 2 - 210, 80, 420, 42, 8);
@@ -856,14 +870,13 @@
           ctx.font = 'bold 15px sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(message, W / 2, 101);
+          ctx.fillText(gameState.message, W / 2, 101);
           ctx.restore();
         }
       }
 
-      function loop() {
-        updatePhysics();
-        const lvl = levels[currentLevelIdx];
+      function draw() {
+        const lvl = levels[gameState.currentLevelIdx];
 
         drawBackground();
         drawPlatforms(lvl);
@@ -872,13 +885,26 @@
         drawSpawnAndGoal(lvl);
         drawMarble();
         drawHUD(lvl);
+      }
+
+      function loop(timestamp) {
+        if (!gameState.lastTime) {
+          gameState.lastTime = timestamp;
+        }
+        const rawDt = (timestamp - gameState.lastTime) / 1000;
+        const dt = Math.min(rawDt, 0.05);
+        gameState.lastTime = timestamp;
+
+        update(dt);
+        draw();
 
         requestAnimationFrame(loop);
       }
 
       loadLevel(0);
-      loop();
+      requestAnimationFrame(loop);
     })();
   </script>
 </body>
+
 </html>
