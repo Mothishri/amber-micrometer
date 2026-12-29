@@ -38,7 +38,9 @@
     canvas {
       display: block;
       width: 800px;
-      height: 600px;
+      max-width: calc(100vw - 32px);
+      height: auto;
+      aspect-ratio: 800 / 600;
       border-radius: 8px;
       background: #17130f;
       cursor: default;
@@ -530,6 +532,8 @@
         gameState.thimbleClicks = [0, 0, 0];
         gameState.shieldedThimbles = [false, false, false];
         gameState.thimbleLocks = [0, 0, 0];
+        gameState.wasCorrect = [false, false, false];
+        gameState.draggingThimble = null;
         gameState.message = '';
         gameState.messageTimer = 0;
       }
@@ -556,6 +560,9 @@
       }
 
       function releaseMarble() {
+        if (gameState.status === 'rolling' || gameState.status === 'capturing') {
+          return;
+        }
         if (gameState.status === 'won') {
           loadLevel(gameState.currentLevelIdx + 1);
           return;
@@ -732,6 +739,10 @@
       });
 
       window.addEventListener('mouseup', () => {
+        gameState.draggingThimble = null;
+      });
+
+      window.addEventListener('blur', () => {
         gameState.draggingThimble = null;
       });
 
