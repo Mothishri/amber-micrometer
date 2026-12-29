@@ -62,10 +62,11 @@
       const gameState = {
         screen: 'title', // 'title' | 'instructions' | 'playing'
         currentLevelIdx: 0,
-        status: 'aiming', // 'aiming' | 'rolling' | 'won' | 'game_won' | 'lost'
+        status: 'aiming', // 'aiming' | 'rolling' | 'capturing' | 'won' | 'game_won' | 'lost'
         attempts: 0,
         lives: 3,
         timeLeft: 90,
+        captureAnim: 0,
         showHints: true,
         message: '',
         messageTimer: 0,
@@ -355,6 +356,7 @@
         marble.vy = 0;
         marble.angle = 0;
         marble.trail = [];
+        gameState.captureAnim = 0;
         gameState.status = 'aiming';
       }
 
@@ -633,6 +635,23 @@
           }
         }
 
+        if (gameState.status === 'capturing') {
+          const g = levels[gameState.currentLevelIdx].goal;
+          gameState.captureAnim = Math.min(1, gameState.captureAnim + dt * 2.2);
+          marble.x += (g.x - marble.x) * Math.min(1, dt * 10);
+          marble.y += (g.y - marble.y) * Math.min(1, dt * 10);
+          if (gameState.captureAnim >= 1) {
+            if (gameState.currentLevelIdx === levels.length - 1) {
+              gameState.status = 'game_won';
+              gameState.message = 'ALL LEVELS CALIBRATED! YOU WIN!';
+            } else {
+              gameState.status = 'won';
+              gameState.message = 'LEVEL COMPLETE!';
+            }
+          }
+          return;
+        }
+
         if (gameState.status !== 'rolling') return;
 
         const lvl = levels[gameState.currentLevelIdx];
@@ -682,14 +701,10 @@
         // Check goal
         const g = lvl.goal;
         if (Math.hypot(marble.x - g.x, marble.y - g.y) < g.r + marble.r * 0.4) {
-          if (gameState.currentLevelIdx === levels.length - 1) {
-            gameState.status = 'game_won';
-            gameState.message = 'ALL LEVELS CALIBRATED! YOU WIN!';
-          } else {
-            gameState.status = 'won';
-            gameState.message = 'LEVEL COMPLETE!';
-          }
-          gameState.messageTimer = 0;
+          gameState.status = 'capturing';
+          gameState.captureAnim = 0;
+          marble.vx = 0;
+          marble.vy = 0;
         }
 
         // Check out of bounds
@@ -1061,13 +1076,22 @@
         // Goal Amber Cup
         const g = lvl.goal;
         ctx.save();
-        const gGrad = ctx.createRadialGradient(g.x, g.y, 4, g.x, g.y, g.r + 10);
-        gGrad.addColorStop(0, 'rgba(255, 200, 70, 0.65)');
+        const pulse = gameState.status === 'capturing' ? 1 + gameState.captureAnim * 0.6 : 1;
+        const gGrad = ctx.createRadialGradient(g.x, g.y, 4, g.x, g.y, (g.r + 14) * pulse);
+        gGrad.addColorStop(0, 'rgba(255, 210, 80, 0.85)');
         gGrad.addColorStop(1, 'rgba(255, 160, 30, 0)');
         ctx.fillStyle = gGrad;
         ctx.beginPath();
-        ctx.arc(g.x, g.y, g.r + 10, 0, Math.PI * 2);
+        ctx.arc(g.x, g.y, (g.r + 14) * pulse, 0, Math.PI * 2);
         ctx.fill();
+
+        if (gameState.status === 'capturing') {
+          ctx.strokeStyle = `rgba(255, 230, 140, ${1 - gameState.captureAnim})`;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(g.x, g.y, g.r + gameState.captureAnim * 26, 0, Math.PI * 2);
+          ctx.stroke();
+        }
 
         ctx.strokeStyle = '#ffcb66';
         ctx.lineWidth = 3;
@@ -1346,11 +1370,12 @@
 
         ctx.fillStyle = '#d9be93';
         ctx.font = '14px sans-serif';
+        const timeUsed = Math.max(0, 90 - Math.ceil(gameState.timeLeft));
         const sub =
           gameState.status === 'game_won'
-            ? `All ${levels.length} levels calibrated in ${gameState.attempts} attempts.`
+            ? `Time: ${timeUsed}s  |  Lives Left: ${gameState.lives}/3`
             : gameState.status === 'won'
-            ? `Level ${gameState.currentLevelIdx + 1} cleared!`
+            ? `Time: ${timeUsed}s  |  Lives Left: ${gameState.lives}/3`
             : 'Adjust the thimbles and try again.';
         ctx.fillText(sub, W / 2, 290);
 
@@ -1358,7 +1383,7 @@
           gameState.status === 'game_won'
             ? 'PLAY AGAIN'
             : gameState.status === 'won'
-            ? 'NEXT LEVEL'
+            ? 'CONTINUE'
             : 'RETRY';
         drawButton(overlayButtons[0], primaryLabel);
         drawButton(overlayButtons[1]);
