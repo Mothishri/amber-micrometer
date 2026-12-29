@@ -116,6 +116,7 @@
               minLen: 0,
               maxLen: 1500,
               val: 600,
+              target: 1200,
               pxPerUnit: 10,
               dir: 1,
               thimble: { x: 245, y: 460, r: 32 }
@@ -128,6 +129,7 @@
               minLen: 0,
               maxLen: 1500,
               val: 600,
+              target: 1200,
               pxPerUnit: 10,
               dir: 1,
               thimble: { x: 395, y: 460, r: 32 }
@@ -973,6 +975,26 @@
           ctx.fillStyle = '#ffe5a3';
           ctx.font = 'bold 11px monospace';
           ctx.fillText(`${readout} mm`, 0, scaleY - 15);
+
+          // Target & tolerance status beside thimble
+          const targetVal = b.target !== undefined ? b.target : b.val;
+          const diff = Math.abs(b.val - targetVal);
+          const tol = b.pxPerUnit ? 10 : 6;      // 0.10 tolerance
+          const nearTol = b.pxPerUnit ? 15 : 12; // within 0.05 of tolerance
+          const statusColor =
+            diff <= tol ? '#6ee787' : diff <= nearTol ? '#ffb84d' : '#f26d6d';
+
+          const targetText = b.pxPerUnit ? (targetVal / 100).toFixed(2) : `${Math.round(targetVal)}`;
+          ctx.fillStyle = statusColor;
+          ctx.beginPath();
+          ctx.arc(t.r + 14, -6, 4, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.font = 'bold 10px monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText(`TGT`, t.r + 22, -6);
+          ctx.fillText(targetText, t.r + 12, 8);
+          ctx.textAlign = 'center';
 
           // Label below thimble
           ctx.fillStyle = '#d9be93';
