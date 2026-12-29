@@ -1369,10 +1369,36 @@
         ctx.font = '13px sans-serif';
         ctx.fillText(lvl.subtitle, 20, 47);
 
+        const calibratedCount = lvl.bridges.filter((b) => {
+          if (b.target === undefined) return true;
+          const tol = b.pxPerUnit ? 10 : 6;
+          return Math.abs(b.val - b.target) <= tol;
+        }).length;
+        const mirrorDeg =
+          lvl.mirrors && lvl.mirrors.length > 0
+            ? `${Math.round(((lvl.mirrors[0].angle * 180) / Math.PI) % 360)}°`
+            : '—';
+
         ctx.textAlign = 'right';
-        ctx.fillStyle = gameState.timeLeft <= 15 ? '#f26d6d' : '#e0c292';
-        ctx.font = 'bold 13px monospace';
-        ctx.fillText(`TIME: ${Math.ceil(gameState.timeLeft)}s   LIVES: ${gameState.lives}/3   LEVEL ${gameState.currentLevelIdx + 1}/${levels.length}`, W - 20, 36);
+        ctx.font = 'bold 12px monospace';
+        ctx.fillStyle = '#e0c292';
+        ctx.fillText(
+          `LVL ${gameState.currentLevelIdx + 1}/${levels.length}  |  LIVES ${gameState.lives}/3  |  CALIBRATED ${calibratedCount}/${lvl.bridges.length}  |  MIRROR ${mirrorDeg}`,
+          W - 20,
+          24
+        );
+
+        // Pulsing red timer below 15s
+        const secs = Math.ceil(gameState.timeLeft);
+        if (gameState.timeLeft < 15) {
+          const pulse = 0.55 + 0.45 * Math.sin(performance.now() * 0.01);
+          ctx.fillStyle = `rgba(242, 95, 95, ${pulse})`;
+          ctx.font = 'bold 14px monospace';
+        } else {
+          ctx.fillStyle = '#ffd57e';
+          ctx.font = 'bold 13px monospace';
+        }
+        ctx.fillText(`TIME: ${secs}s`, W - 20, 46);
 
         // Bottom control bar
         ctx.fillStyle = 'rgba(20, 15, 10, 0.85)';
