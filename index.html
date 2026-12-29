@@ -113,24 +113,24 @@
               x: 200,
               y: 350,
               h: 16,
-              minLen: 1,
-              maxLen: 15,
-              val: 6,
+              minLen: 0,
+              maxLen: 1500,
+              val: 600,
               pxPerUnit: 10,
               dir: 1,
-              thimble: { x: 245, y: 445, r: 34 }
+              thimble: { x: 245, y: 460, r: 32 }
             },
             {
               label: 'SPAN B',
               x: 200,
               y: 350,
               h: 16,
-              minLen: 1,
-              maxLen: 15,
-              val: 6,
+              minLen: 0,
+              maxLen: 1500,
+              val: 600,
               pxPerUnit: 10,
               dir: 1,
-              thimble: { x: 395, y: 445, r: 34 }
+              thimble: { x: 395, y: 460, r: 32 }
             }
           ]
         },
@@ -368,13 +368,21 @@
         gameState.attempts++;
       }
 
+      function getBridgeLengthPx(b) {
+        return b.pxPerUnit ? (b.val / 100) * b.pxPerUnit : b.val;
+      }
+
+      function getBridgeReading(b) {
+        return b.pxPerUnit ? (b.val / 100).toFixed(2) : `${Math.round(b.val)}`;
+      }
+
       function setBridgeVal(bridgeIdx, newVal) {
         const lvl = levels[gameState.currentLevelIdx];
         const b = lvl.bridges[bridgeIdx];
         if (!b) return;
-        let clamped = Math.max(b.pxPerUnit ? 0 : b.minLen, Math.min(b.pxPerUnit ? 15 : b.maxLen, newVal));
+        let clamped = Math.max(b.pxPerUnit ? 0 : b.minLen, Math.min(b.pxPerUnit ? 1500 : b.maxLen, newVal));
         if (b.pxPerUnit) {
-          clamped = Math.round(clamped / 0.05) * 0.05;
+          clamped = Math.round(clamped / 5) * 5;
         }
         const delta = clamped - b.val;
         b.val = clamped;
@@ -452,7 +460,7 @@
         if (gameState.draggingThimble !== null) {
           const dy = gameState.dragStartY - pos.y;
           const b = levels[gameState.currentLevelIdx].bridges[gameState.draggingThimble];
-          const sensitivity = b.pxPerUnit ? 0.08 : 0.9;
+          const sensitivity = b.pxPerUnit ? 8 : 0.9;
           setBridgeVal(gameState.draggingThimble, gameState.dragStartVal + dy * sensitivity);
           return;
         }
@@ -490,7 +498,7 @@
           e.preventDefault();
           const lvl = levels[gameState.currentLevelIdx];
           const b = lvl.bridges[gameState.hoveredThimble];
-          const stepSize = b.pxPerUnit ? 0.05 : 4;
+          const stepSize = b.pxPerUnit ? 5 : 4;
           const step = e.deltaY < 0 ? stepSize : -stepSize;
           setBridgeVal(gameState.hoveredThimble, b.val + step);
         }
@@ -512,7 +520,7 @@
           e.preventDefault();
           const idx = Math.min(gameState.selectedThimble, lvl.bridges.length - 1);
           const b = lvl.bridges[idx];
-          if (b) setBridgeVal(idx, b.val + (b.pxPerUnit ? 0.05 : 2));
+          if (b) setBridgeVal(idx, b.val + (b.pxPerUnit ? 5 : 2));
           return;
         }
 
@@ -520,7 +528,7 @@
           e.preventDefault();
           const idx = Math.min(gameState.selectedThimble, lvl.bridges.length - 1);
           const b = lvl.bridges[idx];
-          if (b) setBridgeVal(idx, b.val - (b.pxPerUnit ? 0.05 : 2));
+          if (b) setBridgeVal(idx, b.val - (b.pxPerUnit ? 5 : 2));
           return;
         }
 
@@ -619,7 +627,7 @@
           // Collide with bridges
           let chainX = lvl.bridges.length ? lvl.bridges[0].x : 0;
           for (const b of lvl.bridges) {
-            const lenPx = b.pxPerUnit ? b.val * b.pxPerUnit : b.val;
+            const lenPx = getBridgeLengthPx(b);
             const x1 = lvl.sequentialBridges ? chainX : b.x;
             const x2 = x1 + lenPx * b.dir;
             const minX = Math.min(x1, x2);
@@ -828,7 +836,7 @@
         for (let i = 0; i < lvl.bridges.length; i++) {
           const b = lvl.bridges[i];
           const t = b.thimble;
-          const lenPx = b.pxPerUnit ? b.val * b.pxPerUnit : b.val;
+          const lenPx = getBridgeLengthPx(b);
           const startX = lvl.sequentialBridges ? chainX : b.x;
           chainX = startX + lenPx * b.dir;
 
@@ -899,7 +907,8 @@
           ctx.stroke();
 
           // Rotating tick marks
-          const rot = (b.val / 15) * Math.PI * 0.5;
+          const rotVal = b.pxPerUnit ? b.val / 100 : b.val / 15;
+          const rot = rotVal * Math.PI * 0.5;
           ctx.save();
           ctx.rotate(rot);
           ctx.strokeStyle = '#382208';
@@ -928,8 +937,42 @@
           ctx.font = 'bold 11px monospace';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          const readout = b.pxPerUnit ? b.val.toFixed(2) : `${Math.round(b.val)}`;
+          const readout = getBridgeReading(b);
           ctx.fillText(readout, 0, 0);
+
+          // Micrometer scale and reading above thimble
+          const scaleW = 76;
+          const scaleY = -t.r - 20;
+          ctx.fillStyle = 'rgba(22, 16, 10, 0.9)';
+          ctx.strokeStyle = '#8c6738';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(-scaleW / 2, scaleY - 8, scaleW, 16, 3);
+          ctx.fill();
+          ctx.stroke();
+
+          // Scale ticks
+          ctx.strokeStyle = 'rgba(245, 200, 110, 0.55)';
+          for (let s = 0; s <= 15; s += 3) {
+            const sx = -scaleW / 2 + 6 + (s / 15) * (scaleW - 12);
+            ctx.beginPath();
+            ctx.moveTo(sx, scaleY + 4);
+            ctx.lineTo(sx, scaleY + (s % 5 === 0 ? -3 : 0));
+            ctx.stroke();
+          }
+
+          // Sliding indicator needle
+          const norm = b.pxPerUnit
+            ? b.val / 1500
+            : (b.val - b.minLen) / Math.max(1, b.maxLen - b.minLen);
+          const needleX = -scaleW / 2 + 6 + Math.max(0, Math.min(1, norm)) * (scaleW - 12);
+          ctx.fillStyle = '#ffd57e';
+          ctx.fillRect(needleX - 1.5, scaleY - 6, 3, 12);
+
+          // Reading text above scale
+          ctx.fillStyle = '#ffe5a3';
+          ctx.font = 'bold 11px monospace';
+          ctx.fillText(`${readout} mm`, 0, scaleY - 15);
 
           // Label below thimble
           ctx.fillStyle = '#d9be93';
