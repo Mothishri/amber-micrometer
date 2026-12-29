@@ -110,6 +110,9 @@
             { x: 440, y: 350, w: 300, h: 24, slope: 0 }
           ],
           stoppers: [],
+          mirrors: [
+            { x: 640, y: 450, len: 64, angle: Math.PI / 4, vx: 300, vy: -50 }
+          ],
           sequentialBridges: true,
           bridges: [
             {
@@ -152,6 +155,9 @@
             { x: 600, y: 480, w: 170, h: 22, slope: 0 }
           ],
           stoppers: [],
+          mirrors: [
+            { x: 640, y: 450, len: 64, angle: Math.PI / 4, vx: 300, vy: -50 }
+          ],
           sequentialBridges: true,
           bridges: [
             {
@@ -712,6 +718,19 @@
           for (const st of lvl.stoppers) {
             collideCircleRect(st.x, st.y, st.w, st.h);
           }
+
+          // Collide with mirror panels
+          if (lvl.mirrors) {
+            for (const m of lvl.mirrors) {
+              const half = m.len / 2;
+              const dx = Math.cos(m.angle) * half;
+              const dy = Math.sin(m.angle) * half;
+              if (collideCircleSegment(marble.x, marble.y, marble.r, m.x - dx, m.y - dy, m.x + dx, m.y + dy, 0.9)) {
+                marble.vx = m.vx;
+                marble.vy = m.vy;
+              }
+            }
+          }
         }
 
         marble.angle += (marble.vx * dt) / marble.r;
@@ -903,6 +922,30 @@
           ctx.strokeStyle = '#f29f88';
           ctx.lineWidth = 1;
           ctx.strokeRect(st.x, st.y, st.w, st.h);
+        }
+
+        if (lvl.mirrors) {
+          for (const m of lvl.mirrors) {
+            const half = m.len / 2;
+            const dx = Math.cos(m.angle) * half;
+            const dy = Math.sin(m.angle) * half;
+            ctx.save();
+            ctx.strokeStyle = '#9be7ff';
+            ctx.lineWidth = 6;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(m.x - dx, m.y - dy);
+            ctx.lineTo(m.x + dx, m.y + dy);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(m.x - dx, m.y - dy);
+            ctx.lineTo(m.x + dx, m.y + dy);
+            ctx.stroke();
+            ctx.restore();
+          }
         }
       }
 
