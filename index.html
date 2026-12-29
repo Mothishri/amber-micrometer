@@ -111,7 +111,7 @@
           ],
           stoppers: [],
           mirrors: [
-            { x: 640, y: 450, len: 64, angle: Math.PI / 4, vx: 300, vy: -50 }
+            { x: 640, y: 450, len: 64, angle: Math.PI / 4, targetAngle: Math.PI / 4, startAngle: Math.PI / 4, animT: 1, vx: 300, vy: -50 }
           ],
           sequentialBridges: true,
           bridges: [
@@ -156,7 +156,7 @@
           ],
           stoppers: [],
           mirrors: [
-            { x: 640, y: 450, len: 64, angle: Math.PI / 4, vx: 300, vy: -50 }
+            { x: 640, y: 450, len: 64, angle: Math.PI / 4, targetAngle: Math.PI / 4, startAngle: Math.PI / 4, animT: 1, vx: 300, vy: -50 }
           ],
           sequentialBridges: true,
           bridges: [
@@ -336,7 +336,8 @@
       const buttons = [
         { id: 'release', label: 'RELEASE (SPACE)', x: 20, y: 545, w: 155, h: 38 },
         { id: 'reset', label: 'RESET (R)', x: 185, y: 545, w: 110, h: 38 },
-        { id: 'menu', label: 'BACK', x: 305, y: 545, w: 80, h: 38 },
+        { id: 'switch', label: 'MIRROR (S)', x: 305, y: 545, w: 110, h: 38 },
+        { id: 'menu', label: 'BACK', x: 425, y: 545, w: 75, h: 38 },
         { id: 'prev', label: '◀', x: 640, y: 545, w: 38, h: 38 },
         { id: 'next', label: '▶', x: 742, y: 545, w: 38, h: 38 }
       ];
@@ -412,6 +413,17 @@
         gameState.attempts++;
       }
 
+      function toggleMirrorSwitch() {
+        if (gameState.status !== 'aiming') return;
+        const lvl = levels[gameState.currentLevelIdx];
+        if (!lvl.mirrors || lvl.mirrors.length === 0) return;
+        for (const m of lvl.mirrors) {
+          m.startAngle = m.angle;
+          m.targetAngle = (m.targetAngle !== undefined ? m.targetAngle : m.angle) + Math.PI / 4;
+          m.animT = 0;
+        }
+      }
+
       function getBridgeLengthPx(b) {
         return b.pxPerUnit ? (b.val / 100) * b.pxPerUnit : b.val;
       }
@@ -478,6 +490,7 @@
               }
             } else if (btn.id === 'release') releaseMarble();
             else if (btn.id === 'reset') resetMarble();
+            else if (btn.id === 'switch') toggleMirrorSwitch();
             else if (btn.id === 'prev') loadLevel(gameState.currentLevelIdx - 1);
             else if (btn.id === 'next') loadLevel(gameState.currentLevelIdx + 1);
             return;
@@ -584,6 +597,8 @@
           releaseMarble();
         } else if (e.code === 'KeyR') {
           resetMarble();
+        } else if (e.code === 'KeyS') {
+          toggleMirrorSwitch();
         } else if (e.code === 'KeyH') {
           gameState.showHints = !gameState.showHints;
         }
@@ -658,6 +673,17 @@
             gameState.message = "TIME'S UP!";
             gameState.messageTimer = 0;
             return;
+          }
+        }
+
+        // Smoothly animate mirror rotation (45 deg in 0.3s)
+        const activeLvl = levels[gameState.currentLevelIdx];
+        if (activeLvl.mirrors) {
+          for (const m of activeLvl.mirrors) {
+            if (m.animT !== undefined && m.animT < 1) {
+              m.animT = Math.min(1, m.animT + dt / 0.3);
+              m.angle = m.startAngle + (m.targetAngle - m.startAngle) * m.animT;
+            }
           }
         }
 
@@ -944,6 +970,13 @@
             ctx.moveTo(m.x - dx, m.y - dy);
             ctx.lineTo(m.x + dx, m.y + dy);
             ctx.stroke();
+
+            // Show current mirror angle in degrees
+            const deg = Math.round(((m.angle * 180) / Math.PI) % 360);
+            ctx.fillStyle = '#9be7ff';
+            ctx.font = 'bold 11px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${deg}°`, m.x, m.y - 38);
             ctx.restore();
           }
         }
